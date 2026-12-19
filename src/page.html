@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#25172b">
+<title>Ottoman Run • Pala Rıza</title>
+<style>/*style*/</style>
+</head>
+<body data-mode="menu">
+<!--fanfare-->
+<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute" aria-hidden="true">
+<defs>
+<symbol id="trophy" viewBox="0 0 24 24"><path d="M5 3h14v3h4c0 6-2 8-7 8a8 8 0 0 1-3 2v3h4v2H7v-2h4v-3a8 8 0 0 1-3-2C3 14 1 12 1 6h4zm0 5H3c.2 2.3 1.3 3.6 3.5 4zM19 8l-1.5 4c2-.4 3.1-1.7 3.5-4z"/></symbol>
+<symbol id="snd" viewBox="0 0 24 24"><path d="M2 9h4l6-5v16l-6-5H2z"/><path class="stroke" d="M15 8q4 4 0 8m3-11q7 7 0 14"/></symbol>
+<symbol id="mute" viewBox="0 0 24 24"><path d="M2 9h4l6-5v16l-6-5H2z"/><path class="stroke" d="m16 9 6 6m0-6-6 6"/></symbol>
+<symbol id="full" viewBox="0 0 24 24"><path class="stroke" d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></symbol>
+<symbol id="pause" viewBox="0 0 24 24"><path d="M5 4h5v16H5zm9 0h5v16h-5z"/></symbol>
+<symbol id="play" viewBox="0 0 24 24"><path d="M5 3q0-2 2-1l15 9q1 1 0 2L7 22q-2 1-2-1z"/></symbol>
+<symbol id="retry" viewBox="0 0 24 24"><path class="stroke" d="M4 10a8 8 0 1 1 1 7M4 4v6h6"/></symbol>
+<symbol id="home" viewBox="0 0 24 24"><path d="M1 11 12 1l11 10h-3v10h-6v-7h-4v7H4V11z"/></symbol>
+<symbol id="seal" viewBox="0 0 200 36"><g fill="currentColor">
+<path d="M105 3a15 15 0 1 0 0 29 16 16 0 0 0 7-6 12.4 12.4 0 1 1 0-17z"/>
+<path d="m110 10 2 5 6 .4-4.5 3.8 1.5 6-5-3.5-5 3.5 1.5-6-4.5-3.8 6-.4z"/>
+<path id="flourish" d="m0 18 49-1 4-4 5 5-5 5-4-4zm61 0 8-5 10 5-10 5z"/>
+<use href="#flourish" transform="translate(200 0) scale(-1 1)"/></g></symbol>
+</defs></svg>
+<canvas id="stage" aria-label="Pala Rıza’nın İstanbul seferi"></canvas>
+<div class="shade"></div>
+<div id="location" class="glass"><span id="region"></span><span id="shields"></span></div>
+<div id="guide" hidden></div>
+<header>
+ <div id="best" class="glass"><svg><use href="#trophy"/></svg>EN İYİ SEFER <b id="record">0</b></div>
+ <div id="hud" class="glass">
+ <div>ŞAN<b id="score">0</b></div><div><span class="coin"></span> AKÇE<b id="coins">0</b></div>
+ <div>SÜRAT<b><span id="speed">0</span> <small>km/sa</small></b></div>
+ </div>
+ <nav>
+ <button class="round" id="music" title="Musikiyi çal" aria-label="Musikiyi çal" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M9 5v13m11-15v13M9 9l11-2V3L9 5Z" fill="currentColor" stroke="currentColor" stroke-width="2"/><ellipse cx="6" cy="18" rx="4" ry="3"/><ellipse cx="17" cy="16" rx="4" ry="3"/></svg></button>
+ <button class="round" id="sound" aria-label="Sesi kapat"><svg><use href="#snd"/></svg></button>
+ <button class="round" id="fullscreen" aria-label="Tam ekran"><svg><use href="#full"/></svg></button>
+ <button class="round" id="pauseBtn" aria-label="Mola ver" title="Mola ver"><svg><use href="#pause"/></svg></button>
+ </nav>
+</header>
+<aside id="turn" hidden aria-live="polite"><svg viewBox="0 0 40 40"><path d="M8 34V23Q8 13 19 13H34M24 3L34 13 24 23" stroke="currentColor" stroke-width="5" fill="none" stroke-linejoin="round" stroke-linecap="round"/></svg><span></span><i></i></aside>
+<button id="spin" aria-label="Dönerek hücum et (F)"><span>↻</span><b>F</b></button>
+<main id="menu">
+ <svg class="seal"><use href="#seal"/></svg>
+ <h1><span data-title="Ottoman">Ottoman</span><span data-title="Run">Run</span></h1>
+ <div class="name"><i></i>PALA RIZA<i></i></div>
+ <div class="glass" id="select"><button id="prev" aria-label="Önceki menzil">‹</button><div><small>İLK MENZİL</small><b id="placeName">Kapalıçarşı</b></div><button id="next" aria-label="Sonraki menzil">›</button></div>
+ <button class="primary" id="start"><svg><use href="#play"/></svg>Sefere Çık</button>
+</main>
+<footer>
+ <div><kbd>←</kbd><kbd>→</kbd> Yol değiştir</div>
+ <div><kbd>↑</kbd> Atla</div>
+ <div><kbd>↓</kbd> Kay</div>
+ <div><kbd>F</kbd> Hücum</div>
+</footer>
+<div id="flash"></div>
+<div id="curtain" hidden aria-hidden="true"></div>
+<section id="result" hidden>
+ <div class="panel">
+ <svg class="seal"><use href="#seal"/></svg>
+ <h2 id="title"></h2>
+ <div class="stats"><div>ŞAN<b id="finalScore"></b></div><div>AKÇE<b id="finalCoins"></b></div><div>MESAFE<b id="distance"></b></div></div>
+ <p id="tip"></p>
+ <button class="primary" id="again"><svg><use href="#retry"/></svg><span>Yeniden Sefere Çık</span></button>
+ <button id="back"><svg><use href="#home"/></svg>Otağa Dön</button>
+ </div>
+</section>
+<div id="error" hidden>Sefer başlayamadı. WebGL 2 destekleyen bir tarayıcıda donanım hızlandırmayı açıp sayfayı yenile.</div>
+<script>/*script*/</script>
+</body></html>
+<!--notice-->

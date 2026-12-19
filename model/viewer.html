@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="tr"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pala Rıza • Ottoman Run</title>
+<style>
+/*style*/
+body{height:100dvh;background:radial-gradient(ellipse at 50% 36%,#573849,#1a1322 80%);margin:0;color:#ffefcd;overflow:hidden;text-align:center;font:600 18px Barlow,sans-serif}
+canvas{position:fixed;inset:0;cursor:grab}canvas:active{cursor:grabbing}
+header,footer{position:fixed;left:0;width:100%;pointer-events:none}
+header{top:4%;letter-spacing:.17em;font-size:14px;color:#ffcf78}
+h1{font:bold clamp(24px,4.4vh,50px) Georgia,serif;letter-spacing:0;margin:4px;color:#fff2d4}
+footer{bottom:4%;font-size:16px}nav{display:flex;gap:8px;justify-content:center;pointer-events:auto;margin-top:12px}
+button{border:1px solid #c8965f;border-radius:10px;padding:10px min(4vw,28px);background:#321e31;color:inherit;font:600 18px Barlow,sans-serif;cursor:pointer}
+button[aria-pressed=true]{background:#bc2822;border-color:#ffdd83}
+.tools{display:flex;gap:6px;pointer-events:auto;justify-content:center;margin-bottom:6px}
+.tools button{font-size:15px;letter-spacing:.03em;background:#241427;padding:6px 12px;border:1px solid #c8965f66;border-radius:16px}
+.tools button[aria-pressed=true]{background:#ffcf78;color:#321e31}
+footer{bottom:max(1.4%,env(safe-area-inset-bottom))}
+nav{margin-top:6px}
+@media(max-width:420px){.tools{gap:4px}.tools button{padding:6px 8px;font-size:14px}}
+@media(max-height:720px){footer{font-size:0}.tools button{font-size:13px;padding:4px 9px}nav button{font-size:16px;padding:6px 12px}}
+@media(max-height:540px){header{top:2%;text-align:left;margin-left:3%}footer{bottom:2%;font-size:0}button{padding:5px 12px}}
+</style></head><body>
+<canvas></canvas><header>OTTOMAN RUN<h1>Pala Rıza</h1></header>
+<footer><div class="tools"><button id="angle" aria-label="Kamerayı yan görünüme çevir">Yan görünüm</button><button id="feet" aria-pressed="false">Ayaklara odaklan</button><button id="slow" aria-pressed="false">Yavaş çekim</button></div>Döndürmek için sürükle · Yakınlaştırmak için kaydır
+<nav><button data-clip="Idle">Bekle</button><button data-clip="Run">Koş</button><button data-clip="Jump">Zıpla</button><button data-clip="Slide">Kay</button></nav></footer>
+<script>/*script*/</script></body></html>
+<!--notice-->
