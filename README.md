@@ -14,7 +14,7 @@
 | Dönerek hücum | F tuşuna bas veya basılı tut | Sağ alttaki ↻ düğmesine dokun veya basılı tut |
 | Mola ver / sürdür | Esc veya P | Duraklat simgesi / Sefere Devam |
 
-Oyunda altı menzil var: Kapalıçarşı, Haliç Tersanesi, Çinili Avlu, Galata Çatıları, Yerebatan Sarnıcı ve Lale Bahçesi. Her sefer tek bir menzilde geçer; virajlar aynı bölgenin içinden devam eder. Başta yalnızca Kapalıçarşı açıktır. Açık olan en son menzilde 800 metre koşunca sıradaki menzil açılır; bunu göstergede “AÇILDI” yazısı ve bir mehter vuruşu haber verir. Kilitli menziller menüde kilitle görünür ve Sefere Çık düğmesi kapanır. Açılan menziller ve son seçilen menzil tarayıcının yerel depolamasında saklanır. İlk parkur her bölgeye özgüdür. İlerledikçe virajların yönü ve engel dizilimi değişir.
+Oyunda altı menzil var: Kapalıçarşı, Haliç Tersanesi, Çinili Avlu, Galata Çatıları, Yerebatan Sarnıcı ve Lale Bahçesi. Her sefer tek bir menzilde geçer; virajlar aynı bölgenin içinden devam eder. Başta yalnızca Kapalıçarşı açıktır. Açık olan en son menzilde 800 metre koşunca sıradaki menzil açılır; bunu göstergede “AÇILDI” yazısı ve bir mehter vuruşu haber verir. Kilitli menziller menüde kilitle görünür ve Sefere Çık düğmesi kapanır. Menzil değiştirirken ekran kısa bir süre tamamen kararır, yeni menzil arkada kurulur ve ekran yeniden açılır. Menüde karakterin önündeki zemin ve virajların girişleri de bulundukları menzilin zeminiyle döşenir. Açılan menziller ve son seçilen menzil tarayıcının yerel depolamasında saklanır. İlk parkur her bölgeye özgüdür. İlerledikçe virajların yönü ve engel dizilimi değişir.
 
 Sütunları geçmek için şerit değiştir. Kırmızı ve sarı işaretli boşlukların üzerinden zıpla. Havadayken aşağı hareketi hızlı iniş sağlar. Kayarken yerde toz kalkar. Üç mühür bir kalkan kazandırır. Kalkan tek çarpmada ya da düşüşte tüketilir. Mühürler virajlarda çıkar, ama hız ne olursa olsun aralarında en az 10 saniyelik koşu olur; böylece yüksek hızda kalkan sürekli yenilenip her engeli dağıtmaz.
 
@@ -28,7 +28,7 @@ Hücumla savrulan eşkıya ve kırılan sandık sesleri sentezlenir. Vuruşta ö
 
 Şan puanı her metrede bir artar. Her akçe 25 puan, kırılan her sandık veya sandık yığını 50 puan, savrulan her eşkıya 100 puan kazandırır. Sürat 8 m/s ile başlar ve bir üst sınırı yoktur: koşu sürdükçe artmaya devam eder (yaklaşık 770 m'de 80 km/sa, 2.000 m'de 170 km/sa). Hızlandıkça Rıza 80 km/sa'e kadar kademeli olarak 8 derece daha öne eğilir. Kameranın görüş açısı hızla genişler ama yavaşlayarak bir sınıra yaklaşır, böylece görüntü hiçbir hızda bükülmez. Simülasyon tek adımda 40 cm'den fazla ilerleyeceği hızlarda adımı böler, böylece çok yüksek hızda da engellerin ve akçelerin içinden geçilmez. Rekor, tarayıcı izin veriyorsa yerel depolamada saklanır.
 
-Menüde Palace Courtyard Menu %75, koşuda Welcome Fanfare %100 seviyesinde döngü halinde çalar. Sefere çıkınca menü müziği susarken fanfar baştan başlayıp yükselir, otağa dönünce tersi olur. Açılışta iki replik boyunca müzik geçici olarak %23’e iner. Tarayıcı ilk açılışta otomatik çalmayı engellerse nota düğmesine dokunabilir veya oyuna başlamak için tıklayabilirsin. Nota düğmesi sadece müziği, hoparlör düğmesi bütün sesleri açıp kapatır. Tarayıcı müziği kendiliğinden durdurursa (telefon araması, başka bir uygulamanın sesi, iOS'un ses bağlamını kesmesi) oyun her saniye kontrol edip müziği yeniden başlatır. Yanınca müzik yavaşça susar. Yeni sefere çıkınca fanfar baştan başlar ve yavaşça yükselir. Ana menünün altında yapımcı olarak Burak Kavran yazar.
+Menüde Palace Courtyard Menu %75, koşuda Welcome Fanfare %100 seviyesinde döngü halinde çalar. Sefere çıkınca menü müziği susarken fanfar baştan başlayıp yükselir, otağa dönünce tersi olur. Açılışta iki replik boyunca müzik geçici olarak %23’e iner. Tarayıcı ilk açılışta otomatik çalmayı engellerse nota düğmesine dokunabilir veya oyuna başlamak için tıklayabilirsin. Nota düğmesi sadece müziği, hoparlör düğmesi bütün sesleri açıp kapatır. Tarayıcı müziği kendiliğinden durdurursa (telefon araması, başka bir uygulamanın sesi, iOS'un ses bağlamını kesmesi) oyun her saniye kontrol edip müziği yeniden başlatır. Yanınca müzik yavaşça susar. Yeni sefere çıkınca fanfar baştan başlar ve yavaşça yükselir.
 
 Her bölgenin kendi ortam sesi vardır: Kapalıçarşı'da kalabalık uğultusu ve bakır şıngırtısı, Haliç'te dalga, martı ve kereste gıcırtısı, Çinili Avlu'da çeşme ve serçeler, Galata'da kiremitlerin üstünde rüzgâr, Yerebatan'da havuza damlayan su ve uğultu, Lale Bahçesi'nde kuş sesleri. Bölge değişince ortam sesleri birbirine yumuşakça geçer. Müzik de bölgeye göre renk alır: Yerebatan'da sarnıçta yankılanır, Haliç'te açılır.
 
@@ -43,6 +43,10 @@ Ana ekrana eklendiğinde Pala Rıza'nın yüzü ikon olarak görünür (`apple-t
 Sefere Çık dediğinde ekran kararır, kamera Rıza’nın arkasına geçer ve müzik eşliğinde yaklaşır. İlk koşu adımında “Hayde bre!”, ardından “Ezelim bakalım gafilleri!” duyulur. 3,35 saniyelik açılışın sonunda göstergeler görünür ve kontrol sana geçer. Açılışta Esc ile otağa dönebilirsin. Yeniden Sefere Çık ve Sefere Devam doğrudan koşuya geçer.
 
 İlk viraj 72. metrede sağa, ikincisi sola döner. Pala Rıza yolu otomatik takip eder. Yön uyarısı açıkken viraj yönüne komut verirsen dönüşe biraz daha erken yatar. Ok tuşları, A ve D veya yana kaydırma virajın girişinde, içinde ve çıkışında şerit değiştirir. Yalnızca engellere çarptığında koşu biter.
+
+## Dil
+
+Sağ üstteki TR/EN düğmesi bütün menüleri, göstergeleri, ipuçlarını, yükleme ekranını ve konuşma balonunu Türkçe ile İngilizce arasında değiştirir. Seslendirmeler her iki dilde de Türkçe kalır, oyunun adı her iki dilde de Ottoman Run'dır. Seçim yerel depolamada saklanır; ilk açılışta tarayıcının dili kullanılır. Bütün yazılar `src/lang.js` içindedir.
 
 ## Pala Rıza
 

@@ -24,7 +24,7 @@ function outline() {
   s.quadraticCurveTo(x0, y0, x0 + R, y0);
   return s;
 }
-function label() {
+function label(top) {
   const canvas = document.createElement('canvas');
   canvas.width = 1024;
   canvas.height = 512;
@@ -33,7 +33,7 @@ function label() {
   ctx.textBaseline = 'middle';
   ctx.fillStyle = '#5a2131';
   ctx.font = '600 128px Barlow, sans-serif';
-  ctx.fillText('Benim adım', 512, 160);
+  ctx.fillText(top, 512, 160);
   const gold = ctx.createLinearGradient(0, 250, 0, 420);
   gold.addColorStop(0, '#c2402a');
   gold.addColorStop(1, '#7a1d1f');
@@ -45,7 +45,7 @@ function label() {
   t.anisotropy = 4;
   return t;
 }
-export function makeBubble(scene) {
+export function makeBubble(scene, top) {
   const root = new T.Group();
   const body = new T.Mesh(
     new T.ExtrudeGeometry(outline(), {
@@ -68,7 +68,7 @@ export function makeBubble(scene) {
   rim.position.set(0.0, -0.02, -0.14);
   const text = new T.Mesh(
     new T.PlaneGeometry(W * 0.92, H * 0.92),
-    new T.MeshBasicMaterial({ map: label(), transparent: true, depthWrite: false }),
+    new T.MeshBasicMaterial({ map: label(top), transparent: true, depthWrite: false }),
   );
   text.position.z = 0.14;
   root.add(rim, body, text);
@@ -78,6 +78,11 @@ export function makeBubble(scene) {
     life = 0;
   return {
     root,
+    // Repaint the first line in another language.
+    write(next) {
+      text.material.map.dispose();
+      text.material.map = label(next);
+    },
     // Call every frame; `on` says whether he is speaking right now.
     update(on, dt, t, head, camera) {
       life = on ? Math.min(1, life + dt * 3.2) : Math.max(0, life - dt * 5);

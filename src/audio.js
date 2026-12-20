@@ -1,3 +1,4 @@
+import { t } from './lang.js';
 import firstLine from '../audio/haydebre.mp3';
 import secondLine from '../audio/ezelim gafilleri.mp3';
 import spinLine from '../audio/hobaaa.mp3';
@@ -119,7 +120,7 @@ export class AudioFX {
     const button = document.getElementById('music');
     const on = this.musicOn();
     button.setAttribute('aria-pressed', String(on));
-    button.title = on ? 'Musikiyi sustur' : 'Musikiyi çal';
+    button.title = on ? t('musicOff') : t('musicOn');
     button.setAttribute('aria-label', button.title);
   }
   wake() {

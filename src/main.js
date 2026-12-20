@@ -5,6 +5,7 @@ import { makeHero, runUp, RUN_UP_TIME } from './hero.js';
 import { AudioFX } from './audio.js';
 import { makeBubble } from './bubble.js';
 import { loadHazards } from './hazards.js';
+import { t, lang, setLang, applyText, placeName } from './lang.js';
 import { district, districts, action, breakable, pickup, elevation, UNLOCK_METRES } from './journey.js';
 const $ = (id) => document.getElementById(id);
 const stage = $('stage'),
@@ -99,17 +100,13 @@ const simulation = new Runner((type, obj) => {
     try {
       localStorage.setItem('ottoman:best', record);
     } catch {}
-    $('tip').textContent =
+    lastTip =
       obj.kind === 'gap'
-        ? 'Köprüde gedik var! Kırmızı çizgiye varmadan atla.'
+        ? 'tipGap'
         : breakable(obj.kind)
-          ? 'Yolunu kesen sandığı F veya ↻ ile parçala.'
-          : {
-              spin: 'Eşkıya yolunu kesti! Yaklaşınca F veya ↻ ile hücum et.',
-              jump: 'Yiğidim, alçak engelin üzerinden atla!',
-              slide: 'Başını eğ yiğidim, engelin altından kay!',
-              dodge: 'Yolun kesildi! Sağdan ya da soldan geç.',
-            }[action(obj.kind)];
+          ? 'tipCrate'
+          : { spin: 'tipSpin', jump: 'tipJump', slide: 'tipSlide', dodge: 'tipDodge' }[action(obj.kind)];
+    $('tip').textContent = t(lastTip);
   }
 });
 function resize() {
@@ -130,19 +127,19 @@ function updateHud() {
   const set = (id, value) => {
     if ($(id).textContent !== value) $(id).textContent = value;
   };
-  set('region', districts[zone].name);
+  set('region', placeName(zone));
   $('spin').style.setProperty('--charge', Math.round(360 * (1 - simulation.recover / RECOVER)) + 'deg');
   $('spin').classList.toggle('charging', simulation.recover > 0 && !simulation.spinHeld);
   $('spin').classList.toggle('active', simulation.spinHeld && simulation.spin > 0);
   set(
     'shields',
     simulation.time - openedAt < 3.5 && opened <= districts.length
-      ? '★ ' + districts[opened - 1].name.toLocaleUpperCase('tr-TR') + ' AÇILDI'
+      ? t('opened', placeName(opened - 1))
       : simulation.grace
-      ? 'KALKAN KURTARDI'
+      ? t('saved')
       : simulation.shield
-        ? '◆ KALKAN'
-        : '✦ MÜHÜR  ' + simulation.seals + ' / 3',
+        ? t('shield')
+        : t('seals', simulation.seals),
   );
   const hazard = simulation.objects.find(
     (o) =>
@@ -158,27 +155,27 @@ function updateHud() {
     const turn = matchMedia('(pointer:coarse)').matches ? '↻' : 'F';
     const guide =
       hazard.kind === 'gap'
-        ? '↑  GEDİK  ·  ATLA'
+        ? t('guideGap')
         : breakable(hazard.kind)
-          ? turn + '  ·  SANDIĞI KIR'
+          ? turn + '  ·  ' + t('guideCrate')
           : {
-              spin: turn + '  ·  HÜCUM',
-              jump: '↑  ATLA',
-              slide: '↓  KAY',
-              dodge: '↔  YOL DEĞİŞTİR',
+              spin: turn + '  ·  ' + t('guideSpin'),
+              jump: '↑  ' + t('guideJump'),
+              slide: '↓  ' + t('guideSlide'),
+              dodge: t('guideDodge'),
             }[action(hazard.kind)];
     set('guide', guide);
   }
-  const t = simulation.turn,
+  const bend = simulation.turn,
     hint = $('turn');
-  hint.hidden = !t || simulation.distance >= t.at;
+  hint.hidden = !bend || simulation.distance >= bend.at;
   if (!hint.hidden) {
-    const label = t.dir > 0 ? 'SAĞ DÖNEMEÇ' : 'SOL DÖNEMEÇ';
+    const label = bend.dir > 0 ? t('turnRight') : t('turnLeft');
     const span = hint.querySelector('span');
     if (span.textContent !== label) span.textContent = label;
-    hint.dataset.dir = t.dir;
-    hint.classList.toggle('ready', t.accepted);
-    const ratio = clamp((t.at - simulation.distance) / Math.max(12, simulation.speed * 1.35));
+    hint.dataset.dir = bend.dir;
+    hint.classList.toggle('ready', bend.accepted);
+    const ratio = clamp((bend.at - simulation.distance) / Math.max(12, simulation.speed * 1.35));
     hint.querySelector('i').style.transform = 'scaleX(' + ratio + ')';
   }
   $('score').textContent = fmt(simulation.score);
@@ -209,12 +206,12 @@ function state(next) {
     modal = paused || mode === 'end';
   $('result').hidden = !modal;
   if (modal) {
-    $('title').textContent = paused ? 'Mola Vakti' : 'Sefer Yarım Kaldı';
+    $('title').textContent = paused ? t('paused') : t('ended');
     $('tip').hidden = paused;
     $('finalScore').textContent = fmt(simulation.score);
     $('finalCoins').textContent = fmt(simulation.coins);
     $('distance').textContent = fmt(simulation.metres) + ' m';
-    $('again').querySelector('span').textContent = paused ? 'Sefere Devam' : 'Yeniden Sefere Çık';
+    $('again').querySelector('span').textContent = paused ? t('resume') : t('again');
     $('again')
       .querySelector('use')
       .setAttribute('href', paused ? '#play' : '#retry');
@@ -275,17 +272,31 @@ $('spin').onclick = (e) => {
   if (!e.detail && mode === 'play') simulation.input('spin');
 };
 function showPlace(id) {
-  $('placeName').textContent = (locked(id) ? '🔒 ' : '') + districts[id].name;
-  $('placeLabel').textContent = locked(id)
-    ? 'KİLİTLİ · ÖNCEKİ MENZİLDE ' + UNLOCK_METRES + ' M KOŞ'
-    : 'MENZİL ' + (id + 1) + ' / ' + districts.length;
+  $('placeName').textContent = (locked(id) ? '🔒 ' : '') + placeName(id);
+  $('placeLabel').textContent = locked(id) ? t('locked', UNLOCK_METRES) : t('place', id + 1, districts.length);
   $('start').disabled = locked(id);
 }
+// Changing district dims the scene behind a soft veil, builds the new
+// district while it is hidden and fades it back in. Taps during the fade
+// queue up and land on the right district.
+let target = null,
+  swapTimer = 0;
 function select(delta) {
   if (!loaded || mode !== 'menu') return;
-  const id = (simulation.startDistrict + delta + districts.length) % districts.length;
-  simulation.reset(Date.now(), id);
-  showPlace(id);
+  target = ((target ?? simulation.startDistrict) + delta + districts.length) % districts.length;
+  $('start').disabled = true;
+  $('swap').classList.add('on');
+  $('select').classList.add('swapping');
+  clearTimeout(swapTimer);
+  swapTimer = setTimeout(() => {
+    const id = target;
+    target = null;
+    simulation.reset(Date.now(), id);
+    showPlace(id);
+    $('select').classList.remove('swapping');
+    // Let the new district draw a few frames before the veil lifts.
+    swapTimer = setTimeout(() => $('swap').classList.remove('on'), 80);
+  }, 270);
 }
 // The menu opens on the district played last, or on one just opened.
 let place = opened - 1;
@@ -329,7 +340,7 @@ function sound(on) {
   $('sound')
     .querySelector('use')
     .setAttribute('href', audio.enabled ? '#snd' : '#mute');
-  $('sound').setAttribute('aria-label', audio.enabled ? 'Sesi kapat' : 'Sesi aç');
+  $('sound').setAttribute('aria-label', audio.enabled ? t('soundOff') : t('soundOn'));
   $('sound').blur();
 }
 $('sound').onclick = () => sound(!audio.enabled);
@@ -364,7 +375,7 @@ $('fullscreen').onclick = async () => {
 document.addEventListener('fullscreenchange', () =>
   $('fullscreen').setAttribute(
     'aria-label',
-    document.fullscreenElement ? 'Tam ekrandan çık' : 'Tam ekran',
+    document.fullscreenElement ? t('leaveFullscreen') : t('fullscreen'),
   ),
 );
 document.addEventListener('visibilitychange', () => {
@@ -484,7 +495,30 @@ stage.addEventListener('pointercancel', () => {
 });
 if (matchMedia('(pointer:coarse)').matches)
   document.querySelector('footer').innerHTML =
-    '<div>↔ Yol değiştir</div><div>↑ Atla</div><div>↓ Kay</div><div>↻ Hücum</div>';
+    '<div>↔ <span data-text="keyLane"></span></div><div>↑ <span data-text="keyJump"></span></div>' +
+    '<div>↓ <span data-text="keySlide"></span></div><div>↻ <span data-text="keySpin"></span></div>';
+// Turkish or English for every word on screen; the voice stays Turkish.
+let lastTip = 'tipDodge';
+function language() {
+  applyText();
+  $('lang').querySelector('b').textContent = lang.toUpperCase();
+  showPlace(target ?? simulation.startDistrict);
+  $('sound').setAttribute('aria-label', audio.enabled ? t('soundOff') : t('soundOn'));
+  if (audio.track) audio.indicate();
+  $('tip').textContent = t(lastTip);
+  if (mode === 'pause' || mode === 'end') {
+    $('title').textContent = mode === 'pause' ? t('paused') : t('ended');
+    $('again').querySelector('span').textContent = mode === 'pause' ? t('resume') : t('again');
+  }
+  bubble?.write(t('bubbleTop'));
+  updateHud();
+}
+$('lang').onclick = () => {
+  setLang(lang === 'tr' ? 'en' : 'tr');
+  language();
+  $('lang').blur();
+};
+language();
 
 function openingShot(dt) {
   const before = introTime;
@@ -625,8 +659,8 @@ async function warmInterface() {
   const shown = ['guide', 'turn', 'result', 'curtain'].map((id) => $(id));
   const wait = () => new Promise((done) => setTimeout(done, 60));
   loader.style.opacity = 0.995;
-  $('guide').textContent = '↑  GEDİK  ·  ATLA';
-  $('turn').querySelector('span').textContent = 'SAĞ DÖNEMEÇ';
+  $('guide').textContent = t('guideGap');
+  $('turn').querySelector('span').textContent = t('turnRight');
   $('curtain').style.cssText = '--fade:0.5;--bars:8vh';
   $('flash').style.opacity = 1;
   updateHud();
@@ -638,7 +672,7 @@ async function warmInterface() {
     for (const el of shown) el.hidden = false;
     $('spin').classList.toggle('charging', look === 'charging');
     $('spin').classList.toggle('active', look === 'active');
-    $('title').textContent = 'Sefer Yarım Kaldı';
+    $('title').textContent = t('ended');
     await wait();
     await wait();
   }
@@ -662,27 +696,28 @@ async function load() {
     window.loading?.(0.5 + (0.5 * done++) / total, text);
     await nextTask();
   };
-  await step('Pala Rıza kuşanıyor');
+  await step(t('loadHero'));
   pose = await makeHero(scene);
-  await step('Eşkıyalar pusuya yatıyor');
+  await step(t('loadRaiders'));
   await loadHazards();
   // The balloon paints its words with the page fonts, so wait for them.
   await Promise.all(['900 150px Cinzel', '600 128px Barlow'].map((f) => document.fonts.load(f)));
-  bubble = makeBubble(scene);
+  bubble = makeBubble(scene, t('bubbleTop'));
   for (const job of jobs) {
-    await step(job.label + ' kuruluyor');
+    const id = districts.findIndex((d) => d.name === job.label);
+    await step(t('building', id < 0 ? t('loadRoads') : placeName(id)));
     job.run();
   }
-  await step('Sesler akort ediliyor');
+  await step(t('loadSounds'));
   await audio.prepare();
-  await step('Kandiller yakılıyor');
+  await step(t('loadLamps'));
   camera();
   pose(simulation, 0, 0, front, 0, 0);
   env.draw(simulation, 0, 0, front, cam);
   await env.warm(renderer, cam);
-  await step('Sancaklar asılıyor');
+  await step(t('loadBanners'));
   await warmInterface();
-  window.loading?.(1, 'Sefer hazır');
+  window.loading?.(1, t('loadDone'));
   loaded = true;
   document.body.classList.add('loaded');
   setTimeout(() => $('loader')?.remove(), 700);

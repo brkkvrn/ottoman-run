@@ -11,6 +11,8 @@ const browser = await chromium.launch({
 try {
   const p = await browser.newPage({ viewport: { width: 1040, height: 650 } });
   await p.addInitScript(() => {
+    // The checks read Turkish text.
+    localStorage.setItem('ottoman:lang', 'tr');
     // Every district open, so the runs can start anywhere.
     localStorage.setItem('ottoman:open', '6');
     localStorage.setItem('ottoman:place', '0');
@@ -188,7 +190,10 @@ try {
   await p.keyboard.press('Escape');
   await p.click('#back');
   await p.click('#next');
-  assert.equal(await p.locator('#placeName').textContent(), 'Haliç Tersanesi');
+  // The district changes behind a short fade.
+  await p.waitForFunction(() => document.querySelector('#placeName').textContent === 'Haliç Tersanesi', null, {
+    polling: 50,
+  });
   await p.click('#start');
   await advance(1550);
   await shot('mobile-opening');

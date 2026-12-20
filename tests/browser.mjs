@@ -16,6 +16,8 @@ try {
   const p = await browser.newPage({ viewport: { width: 1280, height: 720 }, hasTouch: false });
   const errors = [];
   await p.addInitScript(() => {
+    // The checks read Turkish text.
+    localStorage.setItem('ottoman:lang', 'tr');
     window.dialogue = [];
     const play = AudioBufferSourceNode.prototype.start;
     AudioBufferSourceNode.prototype.start = function (at, ...rest) {
@@ -45,7 +47,7 @@ try {
   if (!process.argv.includes('--home')) {
     await p.click('#next');
     // A fresh player has only Kapalıçarşı open.
-    assert.equal(await p.locator('#placeName').textContent(), '🔒 Haliç Tersanesi');
+    await p.waitForFunction(() => document.querySelector('#placeName').textContent === '🔒 Haliç Tersanesi');
     assert(await p.locator('#start').isDisabled());
     // The menu plays Palace Courtyard; the fanfare waits for the run.
     await p.waitForFunction(() => document.querySelector('#lobby').currentTime > 0.1);

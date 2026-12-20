@@ -14,6 +14,8 @@ let failed = false;
 try {
   const p = await browser.newPage({ viewport: { width: 1040, height: 650 } });
   await p.addInitScript(() => {
+    // The checks read Turkish text.
+    localStorage.setItem('ottoman:lang', 'tr');
     // Every district open, so the runs can start anywhere.
     localStorage.setItem('ottoman:open', '6');
     localStorage.setItem('ottoman:place', '0');

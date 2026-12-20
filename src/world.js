@@ -290,15 +290,28 @@ export function world(scene) {
     for (const a of [Math.PI / 2, Math.PI / 4]) templates.set(s * a, corner(s * a, material, lantern));
   // Every road piece is built from its key, either on demand or ahead of
   // time while the loading screen is up.
+  // The open pieces before the start and around the bends wear the floor of
+  // the district they stand in, so the road never changes surface at a hard
+  // line between them and the district's own pieces.
+  function withDeck(root, id) {
+    bake(deck(root, id, false));
+    root.getObjectByName('Pavement').position.y = -0.024;
+    return root;
+  }
+  function openSegment(k, id, flags, material) {
+    const root = withDeck(segment(flags, k, 'open', material), id);
+    root.getObjectByName('Pavement').position.y = -0.024;
+    return root;
+  }
   function build(key) {
     if (!templates.has(key)) {
       const [id, k, gap] = key.split('_');
       templates.set(
         key,
         key === 'bazaar'
-          ? segment(flags, 0, 'market', material)
+          ? withDeck(segment(flags, 0, 'market', material), 0)
           : key.startsWith('open')
-            ? segment(flags, +key.slice(4), 'open', material)
+            ? openSegment(+key[4], +k, flags, material)
             : passage(+id, +k, material, gap === 'true'),
       );
     }
@@ -314,7 +327,7 @@ export function world(scene) {
     const gap = sim.objects.some((o) => o.kind === 'gap' && o.at === at + 6);
     const entry = index === 0 && id === 0;
     const border = near || index < 0;
-    const key = bend || (border ? 'open' + k : entry ? 'bazaar' : id + '_' + k + '_' + gap);
+    const key = bend || (border ? 'open' + k + '_' + id : entry ? 'bazaar' : id + '_' + k + '_' + gap);
     if (key !== slot.key) {
       if (slot.mesh) scene.remove(slot.mesh);
       if (!slot.cache.has(key)) slot.cache.set(key, build(key).clone());
@@ -496,7 +509,10 @@ export function world(scene) {
     const jobs = districts.map((d, id) => ({
       label: d.name,
       run() {
-        for (let k = 0; k < 4; k++) for (const gap of [false, true]) build(id + '_' + k + '_' + gap);
+        for (let k = 0; k < 4; k++) {
+          for (const gap of [false, true]) build(id + '_' + k + '_' + gap);
+          build('open' + k + '_' + id);
+        }
         for (const kind of [d.low, d.high, d.solid]) prop(kind, false);
         if (d.high !== 'cargo') prop(d.high, true);
       },
@@ -505,7 +521,6 @@ export function world(scene) {
       label: 'Yollar',
       run() {
         build('bazaar');
-        for (let k = 0; k < 4; k++) build('open' + k);
         for (const kind of ['raider', 'cannon', 'drum', 'trolley', 'seal']) prop(kind, false);
         for (const kind of ['gap', 'roller']) prop(kind, true);
       },

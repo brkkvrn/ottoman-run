@@ -15,7 +15,7 @@
 <style>/*style*/</style>
 </head>
 <body data-mode="menu">
-<div id="loader" role="progressbar" aria-label="Oyun yükleniyor" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+<div id="loader" role="progressbar" data-label="loading" aria-label="Oyun yükleniyor" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
  <h1><span data-title="Ottoman">Ottoman</span><span data-title="Run">Run</span></h1>
  <div class="bar"><i></i></div>
  <p><span id="loadText">Sefer hazırlanıyor</span> <b id="loadPercent">0%</b></p>
@@ -31,7 +31,16 @@ window.loading = function (part, text) {
   document.getElementById('loadPercent').textContent = Math.round(value * 100) + '%';
   if (text) document.getElementById('loadText').textContent = text;
 };
-loading(0.03, 'Oyun indiriliyor');
+// The loading line follows the saved language before the game script runs.
+window.english = (function () {
+  try {
+    var saved = localStorage.getItem('ottoman:lang');
+    if (saved) return saved === 'en';
+  } catch (e) {}
+  return !/^tr\b/i.test(navigator.language || 'tr');
+})();
+if (english) document.getElementById('loader').setAttribute('aria-label', 'Loading the game');
+loading(0.03, english ? 'Downloading the game' : 'Oyun indiriliyor');
 </script>
 <!--fanfare-->
 <script>loading(0.38)</script>
@@ -51,52 +60,53 @@ loading(0.03, 'Oyun indiriliyor');
 <path id="flourish" d="m0 18 49-1 4-4 5 5-5 5-4-4zm61 0 8-5 10 5-10 5z"/>
 <use href="#flourish" transform="translate(200 0) scale(-1 1)"/></g></symbol>
 </defs></svg>
-<canvas id="stage" aria-label="Pala Rıza’nın İstanbul seferi"></canvas>
+<canvas id="stage" data-label="stage" aria-label="Pala Rıza’nın İstanbul seferi"></canvas>
 <div class="shade"></div>
 <div id="location" class="glass"><span id="region"></span><span id="shields"></span></div>
 <div id="guide" hidden></div>
 <header>
- <div id="best" class="glass"><svg><use href="#trophy"/></svg>EN İYİ SEFER <b id="record">0</b></div>
+ <div id="best" class="glass"><svg><use href="#trophy"/></svg><span data-text="best">EN İYİ SEFER</span> <b id="record">0</b></div>
  <div id="hud" class="glass">
- <div>ŞAN<b id="score">0</b></div><div><span class="coin"></span> AKÇE<b id="coins">0</b></div>
- <div>SÜRAT<b><span id="speed">0</span> <small>km/sa</small></b></div>
+ <div><span data-text="score">ŞAN</span><b id="score">0</b></div><div><span class="coin"></span> <span data-text="coins">AKÇE</span><b id="coins">0</b></div>
+ <div><span data-text="speed">SÜRAT</span><b><span id="speed">0</span> <small data-text="kmh">km/sa</small></b></div>
  </div>
  <nav>
+ <button class="round" id="lang" data-label="language" aria-label="Dil"><b>TR</b></button>
  <button class="round" id="music" title="Musikiyi çal" aria-label="Musikiyi çal" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M9 5v13m11-15v13M9 9l11-2V3L9 5Z" fill="currentColor" stroke="currentColor" stroke-width="2"/><ellipse cx="6" cy="18" rx="4" ry="3"/><ellipse cx="17" cy="16" rx="4" ry="3"/></svg></button>
  <button class="round" id="sound" aria-label="Sesi kapat"><svg><use href="#snd"/></svg></button>
- <button class="round" id="fullscreen" aria-label="Tam ekran"><svg><use href="#full"/></svg></button>
- <button class="round" id="pauseBtn" aria-label="Mola ver" title="Mola ver"><svg><use href="#pause"/></svg></button>
+ <button class="round" id="fullscreen" data-label="fullscreen" aria-label="Tam ekran"><svg><use href="#full"/></svg></button>
+ <button class="round" id="pauseBtn" data-label="pause" aria-label="Mola ver" title="Mola ver"><svg><use href="#pause"/></svg></button>
  </nav>
 </header>
 <aside id="turn" hidden aria-live="polite"><svg viewBox="0 0 40 40"><path d="M8 34V23Q8 13 19 13H34M24 3L34 13 24 23" stroke="currentColor" stroke-width="5" fill="none" stroke-linejoin="round" stroke-linecap="round"/></svg><span></span><i></i></aside>
-<button id="spin" aria-label="Dönerek hücum et (F)"><span>↻</span><b>F</b></button>
+<button id="spin" data-label="spin" aria-label="Dönerek hücum et (F)"><span>↻</span><b>F</b></button>
 <main id="menu">
  <svg class="seal"><use href="#seal"/></svg>
  <h1><span data-title="Ottoman">Ottoman</span><span data-title="Run">Run</span></h1>
  <div class="name"><i></i>PALA RIZA<i></i></div>
- <div class="glass" id="select"><button id="prev" aria-label="Önceki menzil">‹</button><div><small id="placeLabel">MENZİL 1 / 6</small><b id="placeName">Kapalıçarşı</b></div><button id="next" aria-label="Sonraki menzil">›</button></div>
- <button class="primary" id="start"><svg><use href="#play"/></svg>Sefere Çık</button>
- <small class="maker">Yapımcı <b>Burak Kavran</b></small>
+ <div class="glass" id="select"><button id="prev" data-label="prev" aria-label="Önceki menzil">‹</button><div><small id="placeLabel">MENZİL 1 / 6</small><b id="placeName">Kapalıçarşı</b></div><button id="next" data-label="next" aria-label="Sonraki menzil">›</button></div>
+ <button class="primary" id="start"><svg><use href="#play"/></svg><span data-text="start">Sefere Çık</span></button>
 </main>
 <footer>
- <div><kbd>←</kbd><kbd>→</kbd> Yol değiştir</div>
- <div><kbd>↑</kbd> Atla</div>
- <div><kbd>↓</kbd> Kay</div>
- <div><kbd>F</kbd> Hücum</div>
+ <div><kbd>←</kbd><kbd>→</kbd> <span data-text="keyLane">Yol değiştir</span></div>
+ <div><kbd>↑</kbd> <span data-text="keyJump">Atla</span></div>
+ <div><kbd>↓</kbd> <span data-text="keySlide">Kay</span></div>
+ <div><kbd>F</kbd> <span data-text="keySpin">Hücum</span></div>
 </footer>
 <div id="flash"></div>
+<div id="swap" aria-hidden="true"></div>
 <div id="curtain" hidden aria-hidden="true"></div>
 <section id="result" hidden>
  <div class="panel">
  <svg class="seal"><use href="#seal"/></svg>
  <h2 id="title"></h2>
- <div class="stats"><div>ŞAN<b id="finalScore"></b></div><div>AKÇE<b id="finalCoins"></b></div><div>MESAFE<b id="distance"></b></div></div>
+ <div class="stats"><div><span data-text="score">ŞAN</span><b id="finalScore"></b></div><div><span data-text="coins">AKÇE</span><b id="finalCoins"></b></div><div><span data-text="distance">MESAFE</span><b id="distance"></b></div></div>
  <p id="tip"></p>
  <button class="primary" id="again"><svg><use href="#retry"/></svg><span>Yeniden Sefere Çık</span></button>
- <button id="back"><svg><use href="#home"/></svg>Otağa Dön</button>
+ <button id="back"><svg><use href="#home"/></svg><span data-text="back">Otağa Dön</span></button>
  </div>
 </section>
-<div id="error" hidden>Sefer başlayamadı. WebGL 2 destekleyen bir tarayıcıda donanım hızlandırmayı açıp sayfayı yenile.</div>
+<div id="error" data-text="error" hidden>Sefer başlayamadı. WebGL 2 destekleyen bir tarayıcıda donanım hızlandırmayı açıp sayfayı yenile.</div>
 <script>/*script*/</script>
 </body></html>
 <!--notice-->
