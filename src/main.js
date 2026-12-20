@@ -1,3 +1,4 @@
+import { graphicsProfile, resolutionControl } from './graphics.js';
 import { T } from './shapes.js';
 import { Runner, LANE, STEP, clamp, mix, RECOVER } from './runner.js';
 import { createOptions, preferences } from './options.js';
@@ -142,6 +143,8 @@ const simulation = new Runner((type, obj) => {
     if (obj === 'march') audio.flourish();
     else if (obj === 'slap') {
       audio.play('slapImpact');
+      // A practice fill grants one strike, never a shop entitlement or extra road pickups.
+      if (TEST_MODE) simulation.powers.hasSlap = palace.shop.hasSlap();
       document.body.classList.remove('charging-palm');
       chargeShot?.impact();
     } else audio.play(obj === 'cannon' ? 'blast' : 'seal');
@@ -226,7 +229,26 @@ function fillRage() {
   simulation.powers.rage = 5;
   draft.frame(0, true);
 }
+function fillPalms() {
+  const p = simulation.powers;
+  if (
+    !TEST_MODE ||
+    mode !== 'play' ||
+    options.open ||
+    p.choices ||
+    p.charge ||
+    p.effects.some((effect) => effect.id === 'slap')
+  )
+    return;
+  touch = lastTap = null;
+  p.hasSlap = true;
+  p.palms = SLAP.needed;
+  updateHud();
+  $('fillPalms').blur();
+}
 if (TEST_MODE) {
+  $('fillPalms').hidden = false;
+  $('fillPalms').onclick = fillPalms;
   $('rage').disabled = false;
   $('rage').onclick = fillRage;
 }
@@ -235,18 +257,14 @@ let frozenFrame = false;
 stage.addEventListener('webglcontextrestored', () => {
   frozenFrame = false;
 });
+const resolution = resolutionControl(renderer);
 function resize() {
   frozenFrame = false;
   screenRatio = innerWidth / innerHeight;
   portrait = screenRatio <= 1;
-  renderer.setPixelRatio(
-    Math.min(
-      devicePixelRatio,
-      preferences.quality === 'eco' ? 1 : 1.75,
-      Math.sqrt((preferences.quality === 'eco' ? 950000 : 2600000) / (innerWidth * innerHeight)),
-    ),
-  );
-  renderer.setSize(innerWidth, innerHeight, false);
+  const profile = graphicsProfile(preferences.quality);
+  env.quality(profile);
+  resolution.resize(profile, innerWidth, innerHeight, devicePixelRatio);
   cam.aspect = screenRatio;
   cam.updateProjectionMatrix();
 }
@@ -284,6 +302,14 @@ function updateHud() {
   set('metres', fmt(simulation.metres) + ' / ' + fmt(FINISH) + ' m');
   $('location').style.setProperty('--metres', clamp(simulation.metres / FINISH));
   const power = simulation.powers;
+  if (TEST_MODE) {
+    const full = power.palms >= SLAP.needed;
+    const button = $('fillPalms');
+    const busy =
+      !!power.choices || !!power.charge || power.effects.some((effect) => effect.id === 'slap');
+    if (button.disabled !== (full || busy)) button.disabled = full || busy;
+    set('fillLabel', full ? '4/4' : lang === 'tr' ? '+4 Avuç' : '+4 Palms');
+  }
   const strike = $('slap');
   if (strike.hidden === power.hasSlap) strike.hidden = !power.hasSlap;
   if (power.hasSlap) {
@@ -665,6 +691,7 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (e.target instanceof HTMLButtonElement && (e.code === 'Enter' || e.code === 'Space')) return;
+  if (e.code === 'KeyH' && !e.repeat) return fillPalms();
   if (e.code === 'KeyG' && !e.repeat) return fillRage();
   if (!keys[e.code] && !['Escape', 'KeyP', 'Enter'].includes(e.code)) return;
   e.preventDefault();
@@ -787,6 +814,9 @@ function language() {
   options.translate();
   palace?.refresh();
   if (TEST_MODE) $('rage').title = lang === 'tr' ? 'Gazabı doldur (G)' : 'Fill rage (G)';
+  $('fillPalms').title =
+    lang === 'tr' ? 'Dört avuç doldur (H) · T ile vur' : 'Fill four palms (H) · Press T to strike';
+  $('fillPalms').setAttribute('aria-label', $('fillPalms').title);
   $('slap').title = lang === 'tr' ? 'Osmanlı Tokadı (T)' : 'Ottoman Slap (T)';
   $('slap').setAttribute('aria-label', $('slap').title);
   $('lang').querySelector('b').textContent = lang.toUpperCase();
@@ -926,6 +956,7 @@ function draw(now) {
       simulation.step(elapsed);
       updateHud();
     } else if (mode === 'play') {
+      if ($('draft').hidden && !simulation.powers.choices) resolution.sample(elapsed);
       acc += dt;
       while (acc >= STEP) {
         simulation.step(STEP);
@@ -984,7 +1015,7 @@ function draw(now) {
       }
       lastStride = stride;
       if ($('draft').hidden) audio.drums(simulation.powers.timers.march ? 180 : simulation.speed * 3.6);
-      else audio.stopWind();
+      if (!simulation.spin || !$('draft').hidden) audio.stopWind();
       updateHud();
     } else if (mode === 'fall') {
       impact = clamp(impact + dt * (simulation.falling ? 1.09 : 1.85));
@@ -1037,6 +1068,13 @@ async function warmInterface() {
   const loader = $('loader'),
     body = document.body;
   const shown = ['guide', 'turn', 'result', 'curtain'].map((id) => $(id));
+  // Paint the layered speech bubble before an enemy can answer the opening line.
+  const reply = $('pala-reply');
+  if (reply) {
+    reply.textContent = 'Pala Rıza';
+    reply.style.cssText = 'transform:translate3d(20px,185px,0);opacity:.9;--tip:40px';
+    shown.push(reply);
+  }
   const wait = () => new Promise((done) => setTimeout(done, 60));
   loader.style.opacity = 0.995;
   $('guide').textContent = t('guideGap');
@@ -1047,7 +1085,7 @@ async function warmInterface() {
   // percentage and label normally assigned when gameplay begins.
   draft.frame(0, true);
   updateHud();
-  for (const look of ['menu', 'intro', 'opening', 'play', 'charging', 'active', 'end']) {
+  for (const look of ['menu', 'intro', 'opening', 'play', 'charging', 'active', 'fall', 'end']) {
     body.dataset.mode = { opening: 'intro', charging: 'play', active: 'play' }[look] || look;
     if (look === 'opening') $('curtain').style.setProperty('--fade', 0);
     $('menu').inert = look !== 'menu';
@@ -1078,6 +1116,14 @@ async function warmInterface() {
       $('metres').textContent = fmt(metres) + ' / ' + fmt(FINISH) + ' m';
       $('location').style.setProperty('--metres', metres / FINISH);
     }
+    if (look === 'menu' || look === 'fall') {
+      // Unlocking audio on the first gesture changes the header's raster
+      // layer. Cover both button appearances before the opening shot.
+      $('music').setAttribute('aria-pressed', String(look === 'menu'));
+      $('result').hidden = true;
+      $('flash').style.opacity = look === 'fall' ? 0.64 : 0;
+      $('curtain').hidden = true;
+    }
     if (look === 'end') $('flash').style.opacity = 1;
     await wait();
   }
@@ -1091,11 +1137,10 @@ async function warmInterface() {
   if (audio.track) audio.indicate();
   loader.style.opacity = '';
 }
-// Build, decode and draw everything once behind the loading screen, so the
-// run itself never stops to create a model, compile a shader or upload data.
+// Warm the starting route and shared effects before the first run.
 const nextTask = () => new Promise((done) => setTimeout(done, 0));
 async function load() {
-  const jobs = env.stock(),
+  const jobs = env.stock(simulation.startDistrict),
     total = jobs.length + 5;
   let done = 0;
   const step = async (text) => {

@@ -1,4 +1,4 @@
-import { T, group, mesh, cyl } from './shapes.js';
+import { T, group, mesh, cyl, compactScenery } from './shapes.js';
 
 // Garden trees for Lale Bahçesi: a blossoming Judas tree (erguvan) with a
 // forked trunk and a lumpy crown, and a slender cypress (selvi) built from
@@ -19,8 +19,9 @@ const clumps = new Map();
 // A rough, faceted ball. Duplicated corners get the same push, so the
 // surface stays closed.
 function clump(seed) {
-  if (!clumps.has(seed)) {
-    const g = new T.IcosahedronGeometry(1, 1);
+  const key = compactScenery ? seed + 5 : seed;
+  if (!clumps.has(key)) {
+    const g = new T.IcosahedronGeometry(1, compactScenery ? 0 : 1);
     const p = g.attributes.position;
     for (let i = 0; i < p.count; i++) {
       const x = p.getX(i),
@@ -30,9 +31,9 @@ function clump(seed) {
       p.setXYZ(i, x * r, y * r * 0.92, z * r);
     }
     g.computeVertexNormals();
-    clumps.set(seed, g);
+    clumps.set(key, g);
   }
-  return clumps.get(seed);
+  return clumps.get(key);
 }
 function tuft(p, color, x, y, z, w, h = w, seed = 0) {
   const m = mesh(p, clump(seed % 5), color, x, y, z);

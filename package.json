@@ -6,7 +6,7 @@
     "build": "node build.mjs",
     "model": "node model/export.mjs",
     "rig:enemies": "node model/rig-enemies.mjs",
-    "test:game": "node tests/playtest.mjs && node tests/slides.mjs && node tests/foes.mjs && node tests/voices.mjs && node tests/slap-audio.mjs",
+    "test:game": "node tests/playtest.mjs && node tests/mobile.mjs && node tests/slides.mjs && node tests/foes.mjs && node tests/voices.mjs && node tests/slap-audio.mjs",
     "test:expedition": "node --test tests/branches.mjs tests/boss.mjs tests/moves.mjs tests/career.mjs tests/expedition-logic.mjs && node tests/expedition.mjs && node tests/palace.mjs && node tests/sets.mjs && node tests/bazaar.mjs && node tests/hands.mjs",
     "test": "node --test tests/runner.test.mjs tests/strand.mjs tests/treasury.mjs tests/collision.mjs && node tests/rig.mjs",
     "smoke": "node tests/browser.mjs && node tests/course.mjs && node tests/powers.mjs && node tests/viewer.mjs && node tests/profiles.mjs && node tests/contact.mjs"

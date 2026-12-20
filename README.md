@@ -46,6 +46,7 @@ Higgsfield ile üretilen dört açılı kaynaklar `konseptler/dusmanlar` altınd
 | Tentenin altından kay | ↓ veya S | Aşağı kaydır |
 | Dönerek hücum | F veya sol fare tuşuna bas ya da basılı tut | Oyun alanına çift dokun veya ↻ düğmesini kullan |
 | Gazap doldur (deneme) | G | Gazap göstergesine dokun |
+| Dört avuç doldur (deneme) | H | Gazap yanındaki +4 Avuç düğmesine dokun |
 | Osmanlı Tokadı | T | Dört avuç topladıktan sonra avuç simgesine dokun |
 | Mola ver / sürdür | Esc veya P | Duraklat simgesi / Sefere Devam |
 
@@ -66,6 +67,7 @@ Her menzil 2.000 metrede tamamlanır. İlk yıldızı menzile vardığında, iki
 - **Hava** menüsünde gün doğumu, öğle, gün batımı, mehtap, yağmur, kar veya sis seç. Son seçimin bu tarayıcıda saklanır. Kapalıçarşı’nın örtülü bölümlerinde ve sarnıçta yağış içeri girmez.
 
 - **Ayarlar** içinden müzik, replik, çevre ve efekt seviyelerini ayrı ayrı ayarla. Dil, görüntü kalitesi, kamera sarsıntısı ve yol ipuçları tarayıcıda saklanır.
+- **Ayarlar → Görüntü** menüsünde **Otomatik** telefonda kare süresine göre çözünürlüğü ayarlar. **En yüksek** ayrıntıları ve gölgeleri tam kalitede tutar, ekran çözünürlüğünü otomatik düşürmez. **Pil tasarrufu** daha düşük çözünürlük ve daha hafif gölgeler kullanır.
 - **Akçe Kesesi** Bedesten’deki bakiyeye dokununca açılır. Gerçek para ile satış henüz kapalıdır.
 
 ### Bedesten takımları
@@ -80,7 +82,9 @@ Kolyeler takımdan ayrı alınır. Altı taş renginin her biri için Hilâl 145
 
 ### Osmanlı Tokadı
 
-Bedesten’den 7.500 akçeye kalıcı olarak açılır. Parkurdaki dört avucu topla, **T** tuşuna bas veya ekrandaki avuca dokun. Rıza 3,6 saniye güç toplarken parkur ve diğer kudretlerin süreleri durur. Vuruş üç şeritte 20 metreye kadar engelleri ve düşmanları savurur. Yeni tokat için dört avuç daha topla. Bedesten’deki Dene düğmesi el hareketini gösterir.
+Deneme modunda koşarken **H** veya **+4 Avuç** ile tek vuruşluk hak al. **T** ile vur veya avuç düğmesine dokun. Her vuruştan sonra tekrar doldurabilirsin. Bu işlem akçe harcamaz ve satın alma olarak kaydedilmez.
+
+Normal modda Bedesten’den 7.500 akçeye kalıcı olarak açılır. Parkurdaki dört avucu topla, **T** tuşuna bas veya ekrandaki avuca dokun. Rıza 3,6 saniye güç toplarken parkur ve diğer kudretlerin süreleri durur. Vuruş üç şeritte 20 metreye kadar engelleri ve düşmanları savurur. Yeni tokat için dört avuç daha topla. Bedesten’deki Dene düğmesi el hareketini gösterir.
 
 ### Gazap ve kudret kartları
 
@@ -113,11 +117,11 @@ Hücumla savrulan eşkıya ve kırılan sandık sesleri sentezlenir. Vuruşta ö
 
 Menüde Palace Courtyard Menu %75, koşuda Welcome Fanfare %100 seviyesinde döngü halinde çalar. Sefere çıkınca menü müziği susarken fanfar baştan başlayıp yükselir, otağa dönünce tersi olur. Açılışta iki replik boyunca müzik geçici olarak %23’e iner. Tarayıcı ilk açılışta otomatik çalmayı engellerse nota düğmesine dokunabilir veya oyuna başlamak için tıklayabilirsin. Nota düğmesi sadece müziği, hoparlör düğmesi bütün sesleri açıp kapatır. Tarayıcı müziği kendiliğinden durdurursa (telefon araması, başka bir uygulamanın sesi, iOS'un ses bağlamını kesmesi) oyun her saniye kontrol edip müziği yeniden başlatır. Yanınca müzik yavaşça susar. Yeni sefere çıkınca fanfar baştan başlar ve yavaşça yükselir.
 
-Her bölgenin kendi ortam sesi vardır: Kapalıçarşı'da kalabalık uğultusu ve bakır şıngırtısı, Haliç'te dalga, martı ve kereste gıcırtısı, Çinili Avlu'da çeşme ve serçeler, Galata'da kiremitlerin üstünde rüzgâr, Yerebatan'da havuza damlayan su ve uğultu, Lale Bahçesi'nde kuş sesleri. Bölge değişince ortam sesleri birbirine yumuşakça geçer. Müzik de bölgeye göre renk alır: Yerebatan'da sarnıçta yankılanır, Haliç'te açılır.
+Çarşı kalabalığı ve su kayıtları kısa aralıklarla yumuşakça yükselip söner. Menzile göre martı, serçe, su damlası, örs, tahta, kılıç veya davul duyulur. Yapay rüzgâr yalnızca Rıza hücum için dönerken çalar. Müzik Yerebatan’da yankılanır, Haliç’te açılır.
 
 Ayak sesleri zemine göre değişir: çarşıda taş, tersanede tahta, avluda çini, Galata'da kiremit, sarnıçta ıslak taş, bahçede çakıl. Hız arttıkça fanfarın vuruşuna oturan bir davul katılır: 45 km/sa'ten itibaren düm, 90 km/sa'ten itibaren aralara tek, 140 km/sa'ten sonra zil. Arka arkaya toplanan her akçe Hicaz makamında bir nota yükselir, 1,6 saniye ara verince seri baştan başlar. Rekor kırılınca kös, nakkare ve zilden oluşan bir mehter vuruşu, mühür alınca bir kös ve zil duyulur.
 
-Bu seslerin hepsi `src/soundscape.js` içinde yükleme ekranı sırasında sentezlenir; ses dosyası eklemez. Davulun zamanlaması fanfarın ölçülen vuruşuna dayanır: periyot 0,5516 s, ilk vuruş 0,264 s.
+Adımlar ve davul sesleri `src/soundscape.js` içinde yükleme ekranı sırasında sentezlenir. Davulun zamanlaması fanfarın ölçülen vuruşuna dayanır: periyot 0,5516 s, ilk vuruş 0,264 s.
 
 Lale Bahçesi'nin kenarlarında çiçek açmış erguvanlar ve selviler durur. `src/trees.js` ikisini de üretir: erguvanın çatallanan gövdesi ve pembe çiçek kümeleri, selvinin ise üst üste binen ince yaprak katmanları vardır. Şeritteki selvi engeli de aynı modeli kullanır.
 

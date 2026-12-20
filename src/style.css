@@ -106,6 +106,8 @@ nav {
 }
 #music {
   position: relative;
+  will-change: transform;
+  border-color: #ffc763;
 }
 #music[aria-pressed='false']::after {
   content: '';
@@ -122,10 +124,9 @@ body:is([data-mode='pause'], [data-mode='end']) header {
 }
 #music[aria-pressed='true'] {
   color: #ffd373;
-  border-color: #ffc763;
 }
 #music[aria-pressed='false'] {
-  opacity: 0.86;
+  color: #cfbca3;
 }
 button {
   font: inherit;
@@ -138,9 +139,11 @@ button {
     transform 0.15s,
     filter 0.15s;
 }
-button:hover {
-  filter: brightness(1.18);
-  transform: translateY(-2px);
+@media (hover: hover) {
+  button:hover {
+    filter: brightness(1.18);
+    transform: translateY(-2px);
+  }
 }
 button:active {
   transform: translateY(2px);
@@ -611,9 +614,16 @@ body:not([data-mode='play']) #spin {
 #curtain {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, var(--fade, 0));
   border-block: var(--bars, 0) solid black;
   touch-action: none;
+}
+#curtain::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: black;
+  opacity: var(--fade, 0);
+  will-change: opacity;
 }
 [data-mode='intro'] header {
   display: none;

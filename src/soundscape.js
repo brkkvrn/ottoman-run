@@ -1,6 +1,4 @@
-// Sounds of the six districts, all synthesised once while the game loads:
-// a looping ambience per district, footsteps for each kind of floor, davul
-// hits that join the fanfare as the run speeds up, and a mehter flourish.
+// Synthesised footsteps, davul strokes and mehter flourish.
 import { randomStream } from './runner.js';
 
 const tau = 2 * Math.PI;
@@ -52,22 +50,6 @@ function biquad(type, hz, q, rate) {
     return y;
   };
 }
-// Value noise for slow, smooth modulation.
-function drift(rnd, hz) {
-  let a = rnd(),
-    b = rnd(),
-    phase = 0;
-  return (dt) => {
-    phase += dt * hz;
-    while (phase >= 1) {
-      phase -= 1;
-      a = b;
-      b = rnd();
-    }
-    const s = phase * phase * (3 - 2 * phase);
-    return a + (b - a) * s;
-  };
-}
 function add(out, at, rate, len, pan, voice) {
   const [L, R] = out,
     start = round(at * rate),
@@ -75,16 +57,15 @@ function add(out, at, rate, len, pan, voice) {
   const gl = Math.sqrt((1 - pan) / 2),
     gr = Math.sqrt((1 + pan) / 2);
   for (let i = 0; i < n; i++) {
-    // Events near the end wrap to the start: ambiences loop.
-    const k = (start + i) % L.length;
+    const k = start + i;
+    if (k >= L.length) break;
     const v = voice(i / rate, i / n) * min(1, i / (rate * 0.003), (n - i) / (rate * 0.01));
     L[k] += v * gl;
     R[k] += v * gr;
   }
 }
-// A Schroeder reverb. For loops it is circular: the tail of the loop's end
-// rings into its start.
-function room(out, wet, size, rate, loop = true) {
+// Schroeder reverb for single sounds.
+function room(out, wet, size, rate) {
   for (const [c, x] of out.entries()) {
     const n = x.length,
       dry = Float32Array.from(x),
@@ -94,14 +75,13 @@ function room(out, wet, size, rate, loop = true) {
       const buf = new Float32Array(d);
       let j = 0,
         store = 0;
-      for (let pass = loop ? 0 : 1; pass < 2; pass++)
-        for (let i = 0; i < n; i++) {
-          const y = buf[j];
-          store = y * 0.6 + store * 0.4;
-          buf[j] = dry[i] + store * 0.83;
-          j = (j + 1) % d;
-          if (pass) acc[i] += y;
-        }
+      for (let i = 0; i < n; i++) {
+        const y = buf[j];
+        store = y * 0.6 + store * 0.4;
+        buf[j] = dry[i] + store * 0.83;
+        j = (j + 1) % d;
+        acc[i] += y;
+      }
     }
     for (let i = 0; i < n; i++) x[i] = dry[i] * (1 - wet * 0.5) + (acc[i] / 6) * wet;
   }
@@ -133,108 +113,22 @@ function chirp(out, at, rate, rnd, pan, volume, notes = 3) {
   }
 }
 
-// One seamless ambience loop per district, mono-compatible stereo.
-export function ambience(id, rate) {
-  const seconds = 9.8;
-  const out = track(seconds, rate);
-  const rnd = randomStream(9001 + id * 77);
-  const [L, R] = out;
-  const n = L.length,
-    dt = 1 / rate;
-  const noise = () => rnd() * 2 - 1;
-  const bed = (filters, level, mod) => {
-    const fl = filters(),
-      fr = filters();
-    for (let i = 0; i < n; i++) {
-      const m = mod(i * dt);
-      L[i] += fl.reduce((v, f) => f(v), noise()) * level * m;
-      R[i] += fr.reduce((v, f) => f(v), noise()) * level * m;
+// Short accents with no noise bed or loop. Each is cached on its first visit.
+export function districtCue(kind, rate) {
+  const out = track(kind === 'gull' ? 1.65 : 0.96, rate);
+  const rnd = randomStream(9017);
+  if (kind === 'gull') gull(out, 0, rate, rnd, -0.35, 1);
+  else if (kind === 'bird') chirp(out, 0, rate, rnd, 0.28, 1, 4);
+  else if (kind === 'drip') {
+    for (const at of [0, 0.45]) {
+      const freq = 900 + rnd() * 1500;
+      add(out, at, rate, 0.14, rnd() - 0.5, (t) => exp(-t / 0.025) * sin(tau * freq * t * (1 + 1.2 * t)));
     }
-  };
-  if (id === 0) {
-    // Covered bazaar: the murmur of many voices and copper being handled.
-    for (const hz of [380, 720, 1150]) {
-      const syllables = drift(rnd, 5 + rnd() * 2),
-        swell = drift(rnd, 0.3);
-      bed(() => [biquad('band', hz, 1.6, rate)], 0.33, (t) => (0.35 + 0.65 * syllables(dt) ** 2) * (0.6 + 0.4 * swell(dt)));
-    }
-    for (let k = 0; k < 9; k++) {
-      const f = 1900 + rnd() * 1400,
-        pan = rnd() * 1.6 - 0.8;
-      add(out, rnd() * seconds, rate, 0.7, pan, (t) =>
-        0.05 * exp(-t / 0.16) * (sin(tau * f * t) + 0.6 * sin(tau * f * 1.73 * t) + 0.4 * sin(tau * f * 2.61 * t)),
-      );
-    }
-    room(out, 0.35, 1, rate);
-  } else if (id === 1) {
-    // Shipyard on the Golden Horn: waves on the slipway, gulls, timber creaks.
-    const swell = drift(rnd, 0.14);
-    bed(() => [biquad('low', 520, 0.7, rate)], 0.9, () => 0.25 + 0.75 * swell(dt) ** 2);
-    const foam = drift(rnd, 0.14);
-    bed(() => [biquad('high', 2500, 0.7, rate)], 0.08, () => foam(dt) ** 3);
-    for (let k = 0; k < 3; k++) gull(out, 0.5 + k * 2.9 + rnd(), rate, rnd, rnd() * 1.4 - 0.7, 0.05);
-    for (let k = 0; k < 2; k++) {
-      let ph = 0;
-      const f = 70 + rnd() * 40;
-      add(out, rnd() * seconds, rate, 0.6, rnd() - 0.5, (t, u) => {
-        ph += (tau * f * (1 + 0.3 * u + 0.04 * sin(tau * 9 * t))) / rate;
-        return 0.04 * sin(Math.PI * u) * ((ph / tau) % 1 - 0.5);
-      });
-    }
-  } else if (id === 2) {
-    // Tiled courtyard: a marble fountain and sparrows.
-    const splash = drift(rnd, 11);
-    bed(() => [biquad('band', 2800, 1.1, rate)], 0.22, () => 0.4 + 0.6 * splash(dt));
-    const bubble = drift(rnd, 7);
-    bed(() => [biquad('band', 640, 2.5, rate)], 0.14, () => bubble(dt) ** 2);
-    for (let k = 0; k < 7; k++) chirp(out, rnd() * seconds, rate, rnd, rnd() * 1.6 - 0.8, 0.035, 2 + Math.floor(rnd() * 3));
-    room(out, 0.25, 0.8, rate);
-  } else if (id === 3) {
-    // Galata rooftops: wind over the tiles, far-off gulls.
-    const gust = drift(rnd, 0.22);
-    bed(() => [biquad('low', 700, 0.7, rate)], 0.75, () => 0.2 + 0.8 * gust(dt) ** 2);
-    const whistle = drift(rnd, 0.17);
-    bed(() => [biquad('band', 980, 9, rate)], 0.34, () => whistle(dt) ** 3);
-    for (let k = 0; k < 2; k++) gull(out, 1 + k * 4.2 + rnd(), rate, rnd, rnd() * 1.4 - 0.7, 0.022);
-  } else if (id === 4) {
-    // Basilica Cistern: water dripping into the pool, a low hum, long echoes.
-    const lap = drift(rnd, 0.5);
-    bed(() => [biquad('low', 300, 0.7, rate)], 0.35, () => 0.3 + 0.7 * lap(dt));
-    for (let i = 0; i < n; i++) {
-      const t = i * dt,
-        hum = 0.012 * (sin(tau * 55 * t) + 0.6 * sin(tau * 82.5 * t)) * (0.7 + 0.3 * sin(tau * 0.11 * t));
-      L[i] += hum;
-      R[i] += hum;
-    }
-    for (let k = 0; k < 14; k++) {
-      const f = 900 + rnd() * 1500;
-      let ph = 0;
-      add(out, rnd() * seconds, rate, 0.12, rnd() * 1.6 - 0.8, (t) => {
-        ph += (tau * f * (1 + 2.4 * t)) / rate;
-        return 0.07 * exp(-t / 0.025) * sin(ph);
-      });
-    }
-    room(out, 0.9, 2.2, rate);
+    room(out, 0.65, 2.2, rate);
   } else {
-    // Tulip garden: birdsong and a soft breeze through the cypresses.
-    const breeze = drift(rnd, 0.2);
-    bed(() => [biquad('low', 900, 0.7, rate), biquad('high', 120, 0.7, rate)], 0.4, () => 0.2 + 0.6 * breeze(dt) ** 2);
-    for (let k = 0; k < 12; k++) chirp(out, rnd() * seconds, rate, rnd, rnd() * 1.6 - 0.8, 0.03, 3 + Math.floor(rnd() * 5));
-    room(out, 0.15, 0.7, rate);
+    add(out, 0, rate, 0.7, -0.4, (t) => exp(-t / 0.16) * (sin(tau * 1950 * t) + 0.6 * sin(tau * 3373 * t)));
   }
-  // Fold the last 0.8 s over the first with an equal-power crossfade, so
-  // the loop point has neither a click nor a dip.
-  const fold = round(0.8 * rate),
-    loop = n - fold;
-  const seamless = out.map((x) => {
-    const y = x.slice(0, loop);
-    for (let i = 0; i < fold; i++) {
-      const w = i / fold;
-      y[i] = x[i] * sin((w * Math.PI) / 2) + x[loop + i] * Math.cos((w * Math.PI) / 2);
-    }
-    return y;
-  });
-  return normalise(seamless, 0.5);
+  return normalise(out, 0.7);
 }
 function normalise(out, level) {
   let peak = 0;
@@ -252,7 +146,8 @@ export function footstep(floor, variant, rate) {
     const f = filters.map(([type, hz, q]) => biquad(type, hz, q, rate));
     add(out, at, rate, len, 0, (t) => f.reduce((v, g) => g(v), noise()) * volume * exp(-t / decay));
   };
-  const body = (at, hz, volume, decay) => add(out, at, rate, decay * 5, 0, (t) => volume * exp(-t / decay) * sin(tau * hz * t * (1 - 0.3 * t)));
+  const body = (at, hz, volume, decay) =>
+    add(out, at, rate, decay * 5, 0, (t) => volume * exp(-t / decay) * sin(tau * hz * t * (1 - 0.3 * t)));
   const tilt = 0.9 + 0.2 * rnd();
   if (floor === 'stone') {
     body(0, 120 * tilt, 0.5, 0.025);
@@ -321,7 +216,14 @@ export function mehter(rate) {
   const out = track(2.4, rate);
   const rnd = randomStream(1453);
   const kos = (at, volume) =>
-    add(out, at, rate, 1.4, 0, (t) => volume * exp(-t / 0.32) * (sin(tau * 48 * t * (1 + 0.35 * exp(-t / 0.04))) + 0.3 * sin(tau * 77 * t)));
+    add(
+      out,
+      at,
+      rate,
+      1.4,
+      0,
+      (t) => volume * exp(-t / 0.32) * (sin(tau * 48 * t * (1 + 0.35 * exp(-t / 0.04))) + 0.3 * sin(tau * 77 * t)),
+    );
   kos(0, 0.7);
   kos(0.34, 0.7);
   kos(0.68, 1);
@@ -330,6 +232,6 @@ export function mehter(rate) {
     add(out, k * 0.068, rate, 0.08, k % 2 ? 0.3 : -0.3, (t) => bp(rnd() * 2 - 1) * exp(-t / 0.014) * (1 + k * 0.12));
   const hp = biquad('high', 4200, 0.7, rate);
   add(out, 0.68, rate, 1.7, 0, (t) => hp(rnd() * 2 - 1) * exp(-t / 0.45) * 0.7 * (1 + 0.4 * sin(tau * 5300 * t)));
-  room(out, 0.35, 1.3, rate, false);
+  room(out, 0.35, 1.3, rate);
   return normalise(out, 0.8);
 }

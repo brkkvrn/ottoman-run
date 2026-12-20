@@ -19,7 +19,7 @@ try {
     const v = saved?.[name];
     if (typeof v !== typeof value) continue;
     if (typeof v === 'number' && (!Number.isFinite(v) || v < 0 || v > 100)) continue;
-    if (name === 'quality' && !['auto', 'eco'].includes(v)) continue;
+    if (name === 'quality' && !['auto', 'high', 'eco'].includes(v)) continue;
     preferences[name] = v;
   }
 } catch {}
@@ -38,6 +38,7 @@ export function createOptions({ audio, mode, pause, blocked, resize, language, s
     effects: ['Efektler', 'Effects'],
     ambience: ['Çevre', 'Ambience'],
     quality: ['Görüntü', 'Graphics'],
+    high: ['En yüksek', 'Highest'],
     eco: ['Pil tasarrufu', 'Battery saver'],
     auto: ['Otomatik', 'Automatic'],
     shake: ['Ekran sarsıntısı', 'Camera shake'],
@@ -62,7 +63,7 @@ export function createOptions({ audio, mode, pause, blocked, resize, language, s
     <div class="op-row op-other">${toggle('shake')}${toggle('guides')}</div>
     <div class="op-row">
      <label><span data-option="language"></span><select id="op-language"><option value="tr">Türkçe</option><option value="en">English</option></select></label>
-     <label><span data-option="quality"></span><select id="op-quality"><option value="auto" data-option="auto"></option><option value="eco" data-option="eco"></option></select></label>
+     <label><span data-option="quality"></span><select id="op-quality"><option value="auto" data-option="auto"></option><option value="high" data-option="high"></option><option value="eco" data-option="eco"></option></select></label>
     </div>
     <div class="op-row op-buttons"><button id="op-reset" data-option="reset"></button><button id="op-done" data-option="done"></button></div>`;
   document.body.append(menu);

@@ -36,7 +36,7 @@ const MENU_LINES = [
   ['menuCoins', menuCoins],
 ];
 import { effectSamples } from './effects.js';
-import { ambience, footstep, stroke, mehter, FLOORS, ROOMS, BEAT, FIRST_BEAT } from './soundscape.js';
+import { districtCue, footstep, stroke, mehter, FLOORS, ROOMS, BEAT, FIRST_BEAT } from './soundscape.js';
 // Hicaz on D: the coin streak climbs this scale one note per coin.
 const HICAZ = [0, 1, 4, 5, 7, 8, 10, 12, 13, 16, 17, 19, 20, 22, 24].map((k) => 587.33 * 2 ** (k / 12));
 
@@ -286,7 +286,6 @@ export class AudioFX {
     }
     const rate = this.ctx.sampleRate;
     this.scape = {
-      rooms: FLOORS.map((_, id) => this.buffer(ambience(id, rate))),
       steps: FLOORS.map((floor) => [0, 1, 2].map((v) => this.buffer(footstep(floor, v, rate)))),
       strokes: Object.fromEntries(['düm', 'tek', 'zil'].map((k) => [k, this.buffer(stroke(k, rate))])),
       mehter: this.buffer(mehter(rate)),
@@ -302,10 +301,9 @@ export class AudioFX {
     // Build the convolution kernel during loading, before the first click.
     this.hall = this.ctx.createConvolver();
     this.hall.buffer = this.scape.hall;
-    this.bed = this.ctx.createGain();
-    this.bed.gain.value = 0;
-    this.bed.connect(this.channels.ambience);
-    this.fieldAudio = createFieldAudio(this.ctx, this.channels.ambience);
+    this.fieldAudio = createFieldAudio(this.ctx, this.channels.ambience, (kind) =>
+      this.buffer(districtCue(kind, rate)),
+    );
     this.drumBus = this.ctx.createGain();
     this.drumBus.connect(this.out);
   }
@@ -319,38 +317,15 @@ export class AudioFX {
     source.start(at || this.ctx.currentTime);
     return source;
   }
-  // The district's ambience loops under the run; a new district crossfades in.
+  // Field recordings and short accents share the ambience bus. Music keeps its own acoustics.
   ambience(id, on) {
-    this.fieldAudio?.(id,on && this.enabled && !document.hidden, this.levels.voice > 0 && !this.quiet());
+    this.fieldAudio?.(id, on && this.enabled && !document.hidden, this.levels.voice > 0 && !this.quiet());
     id = [0, 1, 2, 3, 4, 5, 2, 1, 1, 1][id];
-    if (!this.scape || !this.ctx) return;
-    const now = this.ctx.currentTime,
-      audible = on && this.enabled;
-    if (audible !== this.bedOn) {
-      this.bedOn = audible;
-      this.bed.gain.setTargetAtTime(audible ? 0.2 : 0, now, audible ? 0.6 : 0.25);
-    }
-    if (!on || id === this.roomId) return;
+    if (!on || !this.wet || id === this.roomId) return;
     this.roomId = id;
-    if (this.roomLoop) {
-      const { source, gain } = this.roomLoop;
-      gain.gain.setTargetAtTime(0, now, 0.7);
-      source.stop(now + 4);
-    }
-    const gain = this.ctx.createGain(),
-      source = this.ctx.createBufferSource();
-    source.buffer = this.scape.rooms[id];
-    source.loop = true;
-    gain.gain.setValueAtTime(0, now);
-    gain.gain.setTargetAtTime(1, now, 0.7);
-    source.connect(gain).connect(this.bed);
-    source.start(now, Math.random() * source.buffer.duration);
-    this.roomLoop = { source, gain };
-    // The music takes on the room too: the cistern echoes, the harbour opens up.
-    if (this.wet) {
-      this.wet.gain.setTargetAtTime(ROOMS[id].wet, now, 0.8);
-      this.tone.frequency.setTargetAtTime(ROOMS[id].cutoff, now, 0.8);
-    }
+    const now = this.ctx.currentTime;
+    this.wet.gain.setTargetAtTime(ROOMS[id].wet, now, 0.8);
+    this.tone.frequency.setTargetAtTime(ROOMS[id].cutoff, now, 0.8);
   }
   footstep(id) {
     id = [0, 1, 2, 3, 4, 5, 0, 0, 1, 2][id];
@@ -642,7 +617,8 @@ export class AudioFX {
         this.stopWind();
         const gain = ctx.createGain();
         gain.gain.setValueAtTime(0, ctx.currentTime);
-        gain.gain.linearRampToValueAtTime(0.91, ctx.currentTime + 0.06);
+        gain.gain.linearRampToValueAtTime(0.78, ctx.currentTime + 0.06);
+        gain.gain.setTargetAtTime(0.42, ctx.currentTime + 0.24, 0.16);
         source.loop = true;
         this.wind = { gain, source };
         source.connect(gain).connect(this.channels.effects);

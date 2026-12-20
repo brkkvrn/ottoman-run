@@ -74,8 +74,8 @@ function makeLabel() {
 
 export function createReplies(lang) {
   const point = new Vector3();
-  let label,
-    speaker,
+  const label = typeof document !== 'undefined' ? makeLabel() : null;
+  let speaker,
     phrase,
     next = 0,
     started = 0,
@@ -153,7 +153,6 @@ export function createReplies(lang) {
     point.set(x, y, z).project(camera);
     if (Math.abs(point.x) > 0.94 || Math.abs(point.z) > 1 || point.y > 0.63 || point.y < -0.08)
       return hide();
-    label ??= makeLabel();
     if (!label) return hide();
     const w = window.innerWidth,
       h = window.innerHeight;

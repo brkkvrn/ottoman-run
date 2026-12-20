@@ -117,6 +117,12 @@ try {
   await page.keyboard.press('g');
   await advance();
   assert(await page.locator('#rage').isDisabled());
+  await page.keyboard.press('h');
+  await page.keyboard.press('t');
+  await advance();
+  assert(await page.locator('#fillPalms').isHidden());
+  assert(await page.locator('#slap').isHidden());
+  assert.equal(await page.locator('body.charging-palm').count(), 0);
   await page.keyboard.press('b');
   await advance();
   assert(await page.locator('#callBoss').isHidden());

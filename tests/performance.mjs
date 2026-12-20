@@ -5,7 +5,13 @@ import { pathToFileURL } from 'node:url';
 import assert from 'node:assert/strict';
 const browser = await launchGraphics();
 try {
-  const page = await browser.newPage({ viewport: { width: 1040, height: 650 } });
+  // This reproduces the screen workload. It does not emulate the phone's GPU.
+  const phone = process.argv.includes('--phone');
+  const page = await browser.newPage(
+    phone
+      ? { viewport: { width: 428, height: 926 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true }
+      : { viewport: { width: 1040, height: 650 } },
+  );
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.addInitScript(() => {
@@ -73,6 +79,11 @@ try {
   await page.goto(pathToFileURL('index.html').href);
   await page.waitForSelector('#loader', { state: 'detached', timeout: 120000 });
   await page.waitForTimeout(700);
+  const graphics = await page.evaluate(() => {
+    const canvas = document.querySelector('#stage');
+    return [canvas.width, canvas.height, canvas.getContext('webgl2').getContextAttributes().antialias];
+  });
+  console.log('render width, height, MSAA', graphics);
   await page.click('#start');
   await page.waitForSelector('body[data-mode="play"]');
   await page.keyboard.down('f');
@@ -93,7 +104,7 @@ try {
   });
   console.log('slow frames or program links', JSON.stringify(spikes.slice(0, 15)));
   for (const mode of ['menu', 'intro', 'play', 'pause']) {
-    const subset = frames.filter((f) => f[0] === mode);
+    const subset = frames.filter((f) => f[0] === mode && (mode === 'pause' || f[3] > 0));
     if (!subset.length) continue;
     const get = (i) => subset.map((f) => f[i]).sort((a, b) => a - b);
     console.log(

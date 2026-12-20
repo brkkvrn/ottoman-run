@@ -50,6 +50,7 @@ try {
   assert.equal(await mode(), 'play');
   await p.keyboard.down('f');
   const runningLoops = await p.evaluate(() => window.loopCount());
+  assert.equal(runningLoops, 1, 'Only held spin may loop, never the ambient wind');
   let clock = 0;
   // The first 150 metres have speed 8+.012d. Use ordinary keyboard inputs.
   for (const [m, key] of [

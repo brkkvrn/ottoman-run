@@ -1,5 +1,7 @@
+import { touchDevice } from './graphics.js';
 import {
   T,
+  withSceneryDetail,
   place,
   group,
   mesh,
@@ -244,7 +246,7 @@ function passage(id, k, bend = 0) {
   }
   return root;
 }
-function coin() {
+function coinFace() {
   let g = new T.Group();
   disc(g, 0xef8706, 0, 0, 0, 0.324, 0.117, 20);
   for (const s of [-1, 1]) {
@@ -253,7 +255,9 @@ function coin() {
     box(g, 0xffed62, 0, 0, 0.087 * s, 0.22, 0.22, 0.044).rotation.z = Math.PI / 4;
   }
   bake(g);
-  const m = g.children[0];
+  return g.children[0];
+}
+function coin(m) {
   const coins = new T.InstancedMesh(
     m.geometry,
     new T.MeshStandardMaterial({
@@ -318,6 +322,8 @@ export function world(scene, extras) {
   const sunLight = followSun(scene, key);
   sea.receiveShadow = true;
   const templates = new Map();
+  let compact = false;
+  let preparedZone = -1;
   const bends = [-Math.PI / 2, -Math.PI / 4, Math.PI / 4, Math.PI / 2];
   // Only the suspension cables have to match a specific phase of a four-tile span.
   function turnKey(id, bend, k) {
@@ -346,19 +352,21 @@ export function world(scene, extras) {
   }
   function build(key) {
     if (!templates.has(key)) {
-      const [type, id, phase, variant] = key.split('_');
-      let root;
-      if (key === 'bazaar') root = withDeck(segment(flags, 0, 'market'), 0);
-      else if (type === 'turn') root = withDeck(passage(+id, +phase, +variant), +id, false, +variant);
-      else if (type === 'open') root = withDeck(approaches.clone(), +id);
-      else if (variant === 'true') {
-        const intact = build('road_' + id + '_' + phase + '_false');
-        root = new T.Group();
-        for (const part of intact.children)
-          if (part.name !== 'Deck' && part.name !== 'Pavement') root.add(part.clone());
-        withDeck(root, +id, true);
-      } else root = withDeck(passage(+id, +phase), +id);
-      templates.set(key, root);
+      withSceneryDetail(compact, () => {
+        const [type, id, phase, variant] = key.split('_');
+        let root;
+        if (key === 'bazaar') root = withDeck(segment(flags, 0, 'market'), 0);
+        else if (type === 'turn') root = withDeck(passage(+id, +phase, +variant), +id, false, +variant);
+        else if (type === 'open') root = withDeck(approaches.clone(), +id);
+        else if (variant === 'true') {
+          const intact = build('road_' + id + '_' + phase + '_false');
+          root = new T.Group();
+          for (const part of intact.children)
+            if (part.name !== 'Deck' && part.name !== 'Pavement') root.add(part.clone());
+          withDeck(root, +id, true);
+        } else root = withDeck(passage(+id, +phase), +id);
+        templates.set(key, root);
+      });
     }
     return templates.get(key);
   }
@@ -472,7 +480,9 @@ export function world(scene, extras) {
     return models.get(key);
   }
   const pool = new Map(),
-    coins = coin(),
+    fullCoin = coinFace(),
+    simpleCoin = withSceneryDetail(true, coinFace),
+    coins = coin(fullCoin),
     screenPoint = new T.Vector3(),
     dummy = new T.Object3D();
   lightActor(coins);
@@ -551,6 +561,40 @@ export function world(scene, extras) {
     else shards.instanceMatrix.needsUpdate = true;
     dummy.scale.setScalar(1);
   }
+  // Tile clones share the baked buffers. Drop references and release each
+  // buffer once, leaving shared materials, textures and obstacle pools intact.
+  function releaseTiles() {
+    for (const slot of blocks) {
+      if (slot.mesh) scene.remove(slot.mesh);
+      slot.cache.clear();
+      slot.mesh = slot.key = null;
+    }
+    const resources = new Set();
+    for (const root of templates.values())
+      root.traverse((o) => {
+        if (o.isMesh) resources.add(o.geometry);
+        // Lamps share their texture and sprite geometry, but own their materials.
+        if (o.isSprite) resources.add(o.material);
+      });
+    for (const resource of resources) resource.dispose();
+    templates.clear();
+    decks.clear();
+    preparedZone = -1;
+  }
+  function quality(profile) {
+    if (compact !== profile.compact) {
+      compact = profile.compact;
+      coins.geometry = compact ? simpleCoin.geometry : fullCoin.geometry;
+      // Preserve the frozen road under the pause menu until draw can replace it.
+      preparedZone = -1;
+    }
+    const shadow = key.shadow;
+    if (shadow.mapSize.x !== profile.shadow) {
+      shadow.map?.dispose();
+      shadow.map = null;
+      shadow.mapSize.set(profile.shadow, profile.shadow);
+    }
+  }
   function draw(sim, t, dt, home, camera) {
     camera.updateMatrixWorld();
     const origin = sim.route.sample(sim.distance);
@@ -566,6 +610,10 @@ export function world(scene, extras) {
     scatter(sim, local);
     sea.position.y = -3.3 - local.floor;
     const idNow = district(sim, dist);
+    if (preparedZone !== 'all' && preparedZone !== idNow) {
+      releaseTiles();
+      for (const job of stock(idNow, true)) job.run();
+    }
     sea.visible = idNow === 1 || idNow === 4 || idNow >= 7;
     const panorama = scenery(idNow, camera, origin.yaw - camera.rotation.y, home);
     // Never expose the purple shoreline at the far end of a vaulted hall.
@@ -682,10 +730,11 @@ export function world(scene, extras) {
     sunLight(origin.yaw, indoors, sim.weather, () => extraDraw?.(sim, local, t, home, camera, dt));
   }
   // Loading work, one job per district so the loading bar can follow it.
-  function stock() {
+  function stock(zone = 0, single = touchDevice || compact) {
     const jobs = districts.map((d, id) => ({
       label: d.name,
       run() {
+        if (id === 0) build('bazaar');
         for (const bend of bends) {
           if (id === 7 && Math.abs(bend) > Math.PI / 4) continue;
           for (let k = 0; k < (id === 7 ? 4 : 1); k++) build(turnKey(id, bend, k));
@@ -711,26 +760,26 @@ export function world(scene, extras) {
             ].includes(kind),
           );
         if (d.high !== 'cargo') prop(d.high, true);
+        preparedZone = single ? id : 'all';
       },
     }));
     jobs.unshift({
       label: 'Yollar',
       run() {
-        build('bazaar');
         for (const kind of ['cannon', 'drum', 'trolley', 'seal', 'palm']) prop(kind, false);
         for (const kind of ['gap', 'roller']) prop(kind, true);
       },
     });
-    return jobs;
+    return single ? [jobs[0], jobs[zone + 1]] : jobs;
   }
-  // Draw every model, effect and texture once while the loading screen
-  // covers the canvas. The GPU then compiles each shader variant and
-  // uploads all geometry and images before the first run, not during it.
+  // Upload the prepared routes, actors and effects behind the loading screen.
   async function warm(renderer, camera) {
     const stage = new T.Group();
     for (const t of templates.values()) stage.add(t);
     for (const m of models.values()) stage.add(m);
-    for (const m of warmEnemies()) stage.add(m);
+    const enemies = warmEnemies();
+    if (preparedZone === 'all') stage.add(...enemies);
+    else stage.add(enemies[preparedZone]);
     stage.add(vendorTemplate());
     scene.add(stage);
     const saved = [];
@@ -761,5 +810,5 @@ export function world(scene, extras) {
     stage.clear();
     scene.remove(stage);
   }
-  return { draw, burst, shatter, stock, warm };
+  return { draw, burst, shatter, stock, warm, quality };
 }

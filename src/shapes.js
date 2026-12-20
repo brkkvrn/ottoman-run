@@ -17,6 +17,19 @@ export const group = (p, ...xyz) => place(p, new T.Group(), ...xyz);
 export function mesh(p, g, c, ...pos) {
   return place(p, new T.Mesh(g, mat(c)), ...pos);
 }
+// Builders run synchronously. Limit subdivision only while baking scenery,
+// including nested templates. Player, wardrobe and enemy rigs stay full detail.
+let compact = false;
+export { compact as compactScenery };
+export function withSceneryDetail(low, build) {
+  const previous = compact;
+  compact = low;
+  try {
+    return build();
+  } finally {
+    compact = previous;
+  }
+}
 const cube = new T.BoxGeometry(),
   balls = new Map();
 export function box(p, c, x, y, z, w, h, d) {
@@ -25,12 +38,19 @@ export function box(p, c, x, y, z, w, h, d) {
   return m;
 }
 export function ball(p, c, x, y, z, w, h = w, d = w, n = 20) {
-  if (!balls.has(n)) balls.set(n, new T.SphereGeometry(1, n, Math.max(6, Math.floor(n * 0.72))));
-  const m = mesh(p, balls.get(n), c, x, y, z);
+  if (compact) n = Math.min(n, Math.max(w, h, d) < 0.45 ? 7 : 12);
+  const rows = Math.max(compact ? 3 : 6, Math.floor(n * (compact ? 0.6 : 0.72)));
+  const key = n + ':' + rows;
+  if (!balls.has(key)) balls.set(key, new T.SphereGeometry(1, n, rows));
+  const m = mesh(p, balls.get(key), c, x, y, z);
   m.scale.set(w, h, d);
   return m;
 }
 export function cyl(p, c, x, y, z, rt, rb, h, n = 20) {
+  if (compact) {
+    const r = Math.max(rt, rb);
+    n = Math.min(n, r < 0.08 ? 4 : r < 0.2 ? 6 : r < 0.5 ? 10 : 14);
+  }
   return mesh(p, new T.CylinderGeometry(rt, rb, h, n), c, x, y, z);
 }
 export function lathe(p, c, points, zScale = 1, n = 32) {
@@ -38,7 +58,7 @@ export function lathe(p, c, points, zScale = 1, n = 32) {
     p,
     new T.LatheGeometry(
       points.map((pt) => new T.Vector2(...pt)),
-      n,
+      compact ? Math.min(n, 16) : n,
     ),
     c,
   );
@@ -48,7 +68,13 @@ export function lathe(p, c, points, zScale = 1, n = 32) {
 export function line(p, c, r, points, n = 12) {
   return mesh(
     p,
-    new T.TubeGeometry(new T.CatmullRomCurve3(points.map((pt) => new T.Vector3(...pt))), n, r, 7, false),
+    new T.TubeGeometry(
+      new T.CatmullRomCurve3(points.map((pt) => new T.Vector3(...pt))),
+      n,
+      r,
+      compact ? 4 : 7,
+      false,
+    ),
     c,
   );
 }
@@ -58,7 +84,7 @@ export function disc(p, c, x, y, z, r, thick = 0.05, n = 32) {
   return m;
 }
 export function ring(p, c, x, y, z, r, t) {
-  return mesh(p, new T.TorusGeometry(r, t, 7, 36), c, x, y, z);
+  return mesh(p, new T.TorusGeometry(r, t, compact ? 5 : 7, compact ? 16 : 36), c, x, y, z);
 }
 export function sun(p, c, x, y, z, r) {
   const f = group(p, x, y, z);
