@@ -1,12 +1,32 @@
 import { T } from './shapes.js';
 import { Runner, LANE, STEP, clamp, mix, RECOVER } from './runner.js';
+import { createOptions, preferences } from './options.js';
+import { honours } from './honours.js';
+import { lightActor } from './sunlight.js';
+import { makeChargeShot } from './charge-shot.js';
+import { SLAP } from './powers.js';
+import { expedition } from './expedition.js';
+import { expeditionArt } from './expedition-art.js';
+import { poseMoves } from './move-art.js';
+import { createPersonality } from './personality.js';
+import { createPalace } from './palace.js';
 import { world } from './world.js';
 import { makeHero, runUp, RUN_UP_TIME } from './hero.js';
-import { AudioFX } from './audio.js';
-import { makeBubble } from './bubble.js';
+import { AudioFX, QUIPS } from './audio.js';
 import { loadHazards } from './hazards.js';
 import { t, lang, setLang, applyText, placeName } from './lang.js';
-import { district, districts, action, breakable, pickup, elevation, UNLOCK_METRES } from './journey.js';
+import { draftUI } from './draft.js';
+import { artworkReady } from './artwork.js';
+import {
+  district,
+  districts,
+  action,
+  breakable,
+  pickup,
+  elevation,
+  unlockMetres,
+  FINISH,
+} from './journey.js';
 const $ = (id) => document.getElementById(id);
 const stage = $('stage'),
   scene = new T.Scene(),
@@ -26,10 +46,18 @@ function fail() {
   $('loader')?.remove();
   $('error').hidden = false;
 }
-const env = world(scene),
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = T.PCFSoftShadowMap;
+const env = world(scene, expeditionArt),
   audio = new AudioFX();
+audio.enabled = preferences.enabled;
+audio.musicEnabled = preferences.musicEnabled;
+audio.setLevels(preferences);
 let pose,
-  bubble,
+  chargeShot,
+  palace,
+  personality,
+  onCampaign = false,
   loaded = false;
 const FIRST_STEP = 2.15,
   INTRO = FIRST_STEP + RUN_UP_TIME;
@@ -44,32 +72,83 @@ let mode = 'menu',
   old = performance.now(),
   screenRatio,
   portrait;
-const fmt = (n) => n.toLocaleString('tr-TR');
+const fmt = new Intl.NumberFormat('tr-TR').format;
 try {
   record = Number(localStorage.getItem('ottoman:best')) || 0;
 } catch {}
 $('record').textContent = fmt(record);
+// Temporary playtest switch. Use ?test=0 to exercise normal progression.
+const TEST_MODE = new URLSearchParams(location.search).get('test') !== '0';
+const report = honours(TEST_MODE);
 // Districts open one after another: Kapalıçarşı first, the next one after
-// UNLOCK_METRES in the newest open district.
+// reaching its distance requirement in the newest open district.
 let opened = 1,
   openedAt = -Infinity;
 try {
   opened = Math.min(districts.length, Math.max(1, Number(localStorage.getItem('ottoman:open')) || 1));
 } catch {}
-const locked = (id) => id >= opened;
+const locked = (id) => !Number.isInteger(id) || id < 0 || id >= (TEST_MODE ? districts.length : opened);
 const CURSE_REST = 10;
-// Now and then during a run Rıza says one of his two sayings at random.
-const QUIPS = ['quipA', 'quipB'];
+let slidingOnGround = false;
 const quipDelay = (first) => (first ? 25 : 30) + Math.random() * (first ? 15 : 20);
 let nextQuip = quipDelay(true),
   lastQuip;
-let lastStride = 0;
+let lastStride = 0,
+  lastVolley = -1;
 let shoutedDuringHold = false,
   cursedThisSpin = false,
   cursedAt = -Infinity,
   recordCalled = false;
 const simulation = new Runner((type, obj) => {
-  audio.play(type);
+  if (onCampaign) palace.career.event(type, obj, simulation);
+  if (type === 'finish') {
+    report.save(simulation);
+    showPlace(simulation.startDistrict);
+    finishCampaign();
+    saveBest();
+    state('end');
+    audio.flourish();
+    return;
+  }
+  if (type === 'branch' || type === 'stunt') {
+    if (obj.kind === 'secret') audio.play('seal');
+    else if (obj.kind === 'slam') audio.play('blast');
+    else if (['rope', 'wall', 'awning'].includes(obj.kind)) audio.play('turn');
+    if (obj.kind === 'secret' || obj.kind === 'slam')
+      env.burst(simulation.x, simulation.branchHeight + 1.1, -1, 24, 0xffc24b);
+    return;
+  }
+  if (type === 'palm') {
+    audio.play('seal');
+    env.burst(simulation.x, simulation.branchHeight + 1.25, 0, 19, 0xffd067);
+    return;
+  }
+  if (type === 'slapCharge') {
+    spinInputs.clear();
+    simulation.holdSpin(false);
+    touch = lastTap = null;
+    audio.stopWind();
+    // Exclude the part of the previous frame before the voice began.
+    old = Math.max(old, performance.now());
+    audio.shout('slapCharge', 1);
+    document.body.classList.add('charging-palm');
+    acc = 0;
+    return;
+  }
+  if (type === 'power') {
+    if (audio.calls.has('card_' + obj)) audio.shout('card_' + obj);
+    if (obj === 'march') audio.flourish();
+    else if (obj === 'slap') {
+      audio.play('slapImpact');
+      document.body.classList.remove('charging-palm');
+      chargeShot?.impact();
+    } else audio.play(obj === 'cannon' ? 'blast' : 'seal');
+    env.burst(simulation.x, 1.1, 0, 26, 0xffd158);
+    return;
+  }
+  if (obj?.slapAt === undefined && (!obj?.powered || simulation.time !== lastVolley))
+    audio.play(type, obj?.kind);
+  if (obj?.powered) lastVolley = simulation.time;
   if (type === 'spin') {
     cursedThisSpin = false;
     if (!shoutedDuringHold) {
@@ -79,27 +158,26 @@ const simulation = new Runner((type, obj) => {
   }
   // One curse per attack, however many raiders it throws, and then a
   // 10 second rest: strikes in between stay silent.
-  if (type === 'strike' && !cursedThisSpin && simulation.time >= cursedAt + CURSE_REST) {
+  if (type === 'strike' && !obj.powered && !cursedThisSpin && simulation.time >= cursedAt + CURSE_REST) {
     cursedThisSpin = true;
     cursedAt = simulation.time;
-    audio.shout('kill', 'spin');
+    audio.shout('kill');
   }
-  if (type === 'smash') env.shatter(obj, simulation);
-  if (type === 'strike') env.burst(obj.lane * LANE, 1.35, simulation.distance - obj.at, 17, 0xffae3f);
+  if (type === 'smash' || type === 'strike') {
+    if (obj.slapAt > simulation.time) obj.pendingImpact = true;
+    else showImpact(obj, type === 'strike');
+  }
   if (type === 'seal' || type === 'save')
     env.burst(simulation.x, 1.15, 0, 18, type === 'seal' ? 0xffce55 : 0x78fff7);
   if (type === 'coin') env.burst(obj.lane * LANE, obj.height, 0, 8, 0xffdd43);
   if (type === 'land') env.burst(simulation.x, 0.06, 0, 5, 0xe2b188);
   if (type === 'hit') {
+    finishCampaign();
     impact = 0;
     state('fall');
     audio.shout('fall');
     env.burst(simulation.x, 1, 0.2, 19, 0xff7842);
-    record = Math.max(record, simulation.score);
-    $('record').textContent = fmt(record);
-    try {
-      localStorage.setItem('ottoman:best', record);
-    } catch {}
+    saveBest();
     lastTip =
       obj.kind === 'gap'
         ? 'tipGap'
@@ -108,12 +186,63 @@ const simulation = new Runner((type, obj) => {
           : { spin: 'tipSpin', jump: 'tipJump', slide: 'tipSlide', dodge: 'tipDodge' }[action(obj.kind)];
     $('tip').textContent = t(lastTip);
   }
+}, expedition);
+function showImpact(obj, enemy) {
+  if (enemy) env.burst(obj.lane * LANE, 1.35, simulation.distance - obj.at, 17, 0xffae3f);
+  else env.shatter(obj, simulation);
+}
+function saveBest() {
+  record = Math.max(record, simulation.score);
+  $('record').textContent = fmt(record);
+  try {
+    if (!TEST_MODE) localStorage.setItem('ottoman:best', record);
+  } catch {}
+}
+function finishCampaign() {
+  if (!onCampaign) return;
+  palace.career.finish(simulation);
+  onCampaign = false;
+  palace.refresh();
+}
+const draft = draftUI(
+  simulation,
+  () => {
+    acc = 0;
+    old = performance.now();
+    resumeHeldSpin();
+  },
+  () => {
+    // The selection freezes simulation time, so spinEnd won't arrive until play resumes.
+    audio.stopWind();
+    audio.ambience(simulation.startDistrict, false);
+    audio.nextBeat = null;
+  },
+);
+function fillRage() {
+  if (!TEST_MODE || mode !== 'play' || simulation.powers.choices || simulation.powers.charge) return;
+  touch = lastTap = null;
+  simulation.powers.rage = 5;
+  draft.frame(0, true);
+}
+if (TEST_MODE) {
+  $('rage').disabled = false;
+  $('rage').onclick = fillRage;
+}
+// The composited canvas stays intact while a menu covers a frozen scene.
+let frozenFrame = false;
+stage.addEventListener('webglcontextrestored', () => {
+  frozenFrame = false;
 });
 function resize() {
+  frozenFrame = false;
   screenRatio = innerWidth / innerHeight;
   portrait = screenRatio <= 1;
   renderer.setPixelRatio(
-    Math.min(devicePixelRatio, 1.75, Math.sqrt(2600000 / (innerWidth * innerHeight))),
+    Math.min(
+      devicePixelRatio,
+      preferences.quality === 'eco' ? 1 : 1.75,
+      Math.sqrt((preferences.quality === 'eco' ? 950000 : 2600000) / (innerWidth * innerHeight)),
+    ),
   );
   renderer.setSize(innerWidth, innerHeight, false);
   cam.aspect = screenRatio;
@@ -121,6 +250,28 @@ function resize() {
 }
 resize();
 window.addEventListener('resize', resize);
+function guideText(o, lane) {
+  if (o.fork) return t('guideFork');
+  if (o.passage !== undefined) {
+    const delta = o.passage - lane;
+    const arrow = delta < 0 ? '←' : '→';
+    return arrow.repeat(Math.abs(delta)) + '  ' + t(delta < 0 ? 'guideLeft' : 'guideRight');
+  }
+  if (o.skin === 'collapse') return t('guideRoof');
+  if (o.skin === 'pontoon') return t('guidePier');
+  if (o.kind === 'gap') return t('guideGap');
+  if (o.kind === 'hoist') return t('guideHoist');
+  if (o.kind === 'surge') return t('guideWater');
+  const key = matchMedia('(pointer:coarse)').matches ? '↻' : 'F';
+  if (breakable(o.kind)) return key + '  ·  ' + t('guideCrate');
+  if (o.kind === 'sentinel') return key + '  ·  ' + t('guideGuard');
+  return {
+    spin: key + '  ·  ' + t('guideSpin'),
+    jump: '↑  ' + t('guideJump'),
+    slide: '↓  ' + t('guideSlide'),
+    dodge: t('guideDodge'),
+  }[action(o.kind)];
+}
 function updateHud() {
   const d = simulation.distance;
   const zone = district(simulation, d);
@@ -128,7 +279,22 @@ function updateHud() {
     if ($(id).textContent !== value) $(id).textContent = value;
   };
   set('region', placeName(zone));
-  $('spin').style.setProperty('--charge', Math.round(360 * (1 - simulation.recover / RECOVER)) + 'deg');
+  set('metres', fmt(simulation.metres) + ' / ' + fmt(FINISH) + ' m');
+  $('location').style.setProperty('--metres', clamp(simulation.metres / FINISH));
+  const power = simulation.powers;
+  const strike = $('slap');
+  if (strike.hidden === power.hasSlap) strike.hidden = !power.hasSlap;
+  if (power.hasSlap) {
+    const full = power.palms === SLAP.needed;
+    strike.disabled = !full || !!power.charge;
+    strike.classList.toggle('ready', full);
+    strike.style.setProperty('--charge', (360 * power.palms) / SLAP.needed + 'deg');
+    set('slapTime', full ? (lang === 'tr' ? 'HAZIR' : 'READY') : power.palms + '/' + SLAP.needed);
+  }
+  $('spin').style.setProperty(
+    '--charge',
+    Math.round(360 * clamp(1 - simulation.recover / RECOVER)) + 'deg',
+  );
   $('spin').classList.toggle('charging', simulation.recover > 0 && !simulation.spinHeld);
   $('spin').classList.toggle('active', simulation.spinHeld && simulation.spin > 0);
   set(
@@ -136,36 +302,34 @@ function updateHud() {
     simulation.time - openedAt < 3.5 && opened <= districts.length
       ? t('opened', placeName(opened - 1))
       : simulation.grace
-      ? t('saved')
-      : simulation.shield
-        ? t('shield')
-        : t('seals', simulation.seals),
+        ? t('saved')
+        : simulation.shield
+          ? t('shield')
+          : t('seals', simulation.seals),
   );
-  const hazard = simulation.objects.find(
-    (o) =>
-      !pickup(o) &&
-      !o.taken &&
-      o.launched === undefined &&
-      o.at > d + 0.3 &&
-      o.at - d < simulation.speed * 1.32 &&
-      (o.wide || o.lane === simulation.lane),
-  );
-  $('guide').hidden = !hazard;
-  if (hazard) {
-    const turn = matchMedia('(pointer:coarse)').matches ? '↻' : 'F';
-    const guide =
-      hazard.kind === 'gap'
-        ? t('guideGap')
-        : breakable(hazard.kind)
-          ? turn + '  ·  ' + t('guideCrate')
-          : {
-              spin: turn + '  ·  ' + t('guideSpin'),
-              jump: '↑  ' + t('guideJump'),
-              slide: '↓  ' + t('guideSlide'),
-              dodge: t('guideDodge'),
-            }[action(hazard.kind)];
-    set('guide', guide);
-  }
+  // A mounted traversal already clears the obstacles under the hero.
+  const stage = simulation.moves?.stages[0];
+  const traversing =
+    simulation.moves?.ride ||
+    (stage?.used &&
+      stage.kind === 'awning' &&
+      simulation.y > 1 &&
+      simulation.distance < stage.at + stage.span);
+  const hazard =
+    !traversing &&
+    simulation.objects.find(
+      (o) =>
+        !pickup(o) &&
+        !o.taken &&
+        o.launched === undefined &&
+        o.at > d + 0.3 &&
+        o.at - d < simulation.speed * 1.32 &&
+        (o.wide || o.lane === simulation.lane),
+    );
+  const message = (simulation.branchHint || simulation.moveHint)?.[lang];
+  $('guide').hidden = !message && (!hazard || !preferences.guides);
+  $('guide').classList.toggle('special', !!message);
+  if (message || hazard) set('guide', message || guideText(hazard, simulation.lane));
   const bend = simulation.turn,
     hint = $('turn');
   hint.hidden = !bend || simulation.distance >= bend.at;
@@ -178,24 +342,46 @@ function updateHud() {
     const ratio = clamp((bend.at - simulation.distance) / Math.max(12, simulation.speed * 1.35));
     hint.querySelector('i').style.transform = 'scaleX(' + ratio + ')';
   }
-  $('score').textContent = fmt(simulation.score);
-  $('coins').textContent = fmt(simulation.coins);
-  $('speed').textContent = Math.round(simulation.speed * 3.6);
+  set('score', fmt(simulation.score));
+  set('coins', fmt(simulation.coins));
+  set('speed', String(Math.round(simulation.speed * 3.6)));
 }
 const spinInputs = new Set();
+function resumeHeldSpin() {
+  // Re-grabbing a finishing turn doesn't emit a second spin event. Restore
+  // its wind if the card picker stopped it, without replaying the shout.
+  if (
+    mode === 'play' &&
+    simulation.spin &&
+    simulation.spinHeld &&
+    !audio.wind &&
+    !simulation.powers.choices
+  )
+    audio.play('spin');
+}
 function spinInput(id, held) {
+  if (simulation.powers.charge) return;
   if (held) spinInputs.add(id);
   else spinInputs.delete(id);
   if (!spinInputs.size) shoutedDuringHold = false;
   simulation.holdSpin(spinInputs.size > 0);
+  if (held) resumeHeldSpin();
 }
 function state(next) {
+  frozenFrame = false;
+  const charge = simulation.powers.charge;
+  if (charge && next === 'pause' && audio.voices.has('slapCharge')) audio.stopShouts();
+  if (charge && mode === 'pause' && next === 'play') {
+    old = Math.max(old, performance.now());
+    audio.shout('slapCharge', 1, charge.elapsed);
+  }
   if (mode === 'play' && next !== 'play') {
+    touch = lastTap = null;
     spinInputs.clear();
     shoutedDuringHold = false;
     simulation.holdSpin(false);
     audio.stopWind();
-    audio.stopShouts();
+    audio.leaveScene();
   }
   mode = next;
   audio.music(mode);
@@ -205,37 +391,57 @@ function state(next) {
   const paused = mode === 'pause',
     modal = paused || mode === 'end';
   $('result').hidden = !modal;
+  $('result').classList.toggle('won', next === 'end' && simulation.completed);
+  $('victory').hidden = next !== 'end' || !simulation.completed;
+  if (!$('victory').hidden) report.draw(simulation);
   if (modal) {
-    $('title').textContent = paused ? t('paused') : t('ended');
-    $('tip').hidden = paused;
+    $('title').textContent = paused ? t('paused') : t(simulation.completed ? 'finished' : 'ended');
+    $('tip').hidden = paused || simulation.completed;
     $('finalScore').textContent = fmt(simulation.score);
     $('finalCoins').textContent = fmt(simulation.coins);
     $('distance').textContent = fmt(simulation.metres) + ' m';
-    $('again').querySelector('span').textContent = paused ? t('resume') : t('again');
+    $('again').querySelector('span').textContent = paused
+      ? t('resume')
+      : t(canContinue() ? 'onward' : 'again');
     $('again')
       .querySelector('use')
-      .setAttribute('href', paused ? '#play' : '#retry');
+      .setAttribute('href', paused || canContinue() ? '#play' : '#retry');
   }
   document.activeElement?.blur();
 }
-function start() {
-  if (!loaded || mode === 'intro' || mode === 'play' || mode === 'fall') return;
+function canContinue() {
+  return simulation.completed && !locked(simulation.startDistrict + 1);
+}
+function start(skipIntro = false) {
+  if (!loaded || palace.panel || mode === 'intro' || mode === 'play' || mode === 'fall') return;
   if (locked(simulation.startDistrict)) return;
-  if (mode === 'menu') remember(simulation.startDistrict);
+  if (!TEST_MODE && mode === 'menu') remember(simulation.startDistrict);
   audio.wake();
   if (mode !== 'pause') {
-    audio.stopLines();
-    simulation.reset();
+    audio.leaveScene();
+    const onward = canContinue();
+    simulation.reset(Date.now(), simulation.startDistrict + Number(onward));
+    if (onward) {
+      showPlace(simulation.startDistrict);
+      if (!TEST_MODE) remember(simulation.startDistrict);
+    }
+    simulation.reachBonus = palace.shop.reach();
+    simulation.powers.hasSlap = palace.shop.hasSlap();
+    palace.career.start(simulation);
+    onCampaign = true;
     acc = 0;
     impact = 0;
     recordCalled = false;
     openedAt = -Infinity;
     cursedAt = -Infinity;
+    slidingOnGround = false;
     nextQuip = quipDelay(true);
   }
   if (mode === 'menu') {
     pose.yaw = turnSpeed = 0;
-    audio.stopShouts();
+    if (skipIntro) front = 0;
+  }
+  if (mode === 'menu' && !skipIntro) {
     introTime = 0;
     $('curtain').style.cssText = '';
     state('intro');
@@ -246,8 +452,10 @@ function start() {
   updateHud();
 }
 function menu() {
+  document.body.classList.remove('charging-palm');
+  finishCampaign();
   pose.yaw = turnSpeed = 0;
-  audio.stopLines();
+  audio.leaveScene();
   simulation.reset();
   impact = 0;
   front = 1;
@@ -257,7 +465,13 @@ function pause() {
   if (mode === 'play') state('pause');
   else if (mode === 'pause') start();
 }
-$('start').onclick = start;
+$('start').onclick = () => start();
+$('slap').onclick = () => {
+  if (mode !== 'play' || simulation.powers.choices) return;
+  simulation.input('slap');
+  $('slap').blur();
+  updateHud();
+};
 $('spin').onpointerdown = (e) => {
   if (mode === 'play') {
     e.preventDefault();
@@ -273,14 +487,16 @@ $('spin').onclick = (e) => {
 };
 function showPlace(id) {
   $('placeName').textContent = (locked(id) ? '🔒 ' : '') + placeName(id);
-  $('placeLabel').textContent = locked(id) ? t('locked', UNLOCK_METRES) : t('place', id + 1, districts.length);
+  $('placeLabel').textContent = locked(id)
+    ? t('locked', fmt(unlockMetres(id - 1)))
+    : t('place', id + 1, districts.length) + report.badge(id);
   $('start').disabled = locked(id);
 }
 // Changing district slides the views: a snapshot of the old district moves
 // away and fades while the new one, already built, slides in from the
 // other side.
 function select(delta) {
-  if (!loaded || mode !== 'menu') return;
+  if (!loaded || palace.panel || mode !== 'menu') return;
   const id = (simulation.startDistrict + delta + districts.length) % districts.length;
   const shot = $('swap'),
     view = renderer.domElement;
@@ -316,8 +532,9 @@ const remember = (id) => {
   } catch {}
 };
 function unlockCheck() {
+  if (TEST_MODE) return;
   const id = simulation.startDistrict;
-  if (id !== opened - 1 || opened >= districts.length || simulation.metres < UNLOCK_METRES) return;
+  if (id !== opened - 1 || opened >= districts.length || simulation.metres < unlockMetres(id)) return;
   opened++;
   openedAt = simulation.time;
   try {
@@ -328,11 +545,12 @@ function unlockCheck() {
 }
 $('next').onclick = () => select(1);
 $('prev').onclick = () => select(-1);
-$('again').onclick = start;
+$('again').onclick = () => start();
 $('pauseBtn').onclick = pause;
 $('back').onclick = menu;
 function sound(on) {
   audio.enabled = on;
+  options.save();
   if (audio.out) audio.out.gain.value = on ? 1 : 0;
   if (!on) {
     audio.stopLines();
@@ -340,18 +558,38 @@ function sound(on) {
   }
   audio.music(mode);
   audio.wake();
-  if (on && simulation.spin && !audio.wind && mode === 'play') audio.play('spin');
+  if (on) resumeHeldSpin();
   $('sound')
     .querySelector('use')
     .setAttribute('href', audio.enabled ? '#snd' : '#mute');
   $('sound').setAttribute('aria-label', audio.enabled ? t('soundOff') : t('soundOn'));
   $('sound').blur();
 }
+const options = createOptions({
+  audio,
+  resize,
+  sound,
+  language,
+  mode: () => mode,
+  pause,
+  blocked: () => !loaded || !!palace?.panel || mode === 'intro' || mode === 'fall' || !$('draft').hidden,
+});
+$('sound')
+  .querySelector('use')
+  .setAttribute('href', audio.enabled ? '#snd' : '#mute');
 $('sound').onclick = () => sound(!audio.enabled);
 if (audio.track) {
-  for (const el of audio.songs()) el.onplaying = el.onpause = () => audio.indicate();
+  for (const el of audio.songs()) {
+    el.onplaying = () => {
+      audio.blocked = false;
+      if (audio.lobby) delete audio.lobby.dataset.blocked;
+      audio.indicate();
+    };
+    el.onpause = () => audio.indicate();
+  }
   $('music').onclick = () => {
     audio.musicEnabled = !audio.musicOn();
+    options.save();
     if (!audio.enabled) sound(true);
     else audio.music(mode);
     audio.indicate();
@@ -361,7 +599,12 @@ if (audio.track) {
   // Some browsers require a gesture before audible playback.
   for (const event of ['pointerdown', 'touchend', 'click', 'keydown'])
     window.addEventListener(event, (e) => {
-      if (mode === 'menu' && (audio.lobby || audio.track).paused && !e.target.closest?.('#sound,#music,#start'))
+      if (mode === 'menu' && audio.ctx?.state === 'suspended') audio.wake();
+      if (
+        mode === 'menu' &&
+        (audio.lobby || audio.track).paused &&
+        !e.target.closest?.('#sound,#music,#start')
+      )
         audio.music(mode);
     });
 }
@@ -392,6 +635,7 @@ window.addEventListener('blur', () => {
 });
 const keys = {
   KeyF: 'spin',
+  KeyT: 'slap',
   ArrowUp: 'jump',
   KeyW: 'jump',
   Space: 'jump',
@@ -403,9 +647,23 @@ const keys = {
   KeyD: 'right',
 };
 window.addEventListener('keydown', (e) => {
-  if (!loaded) return;
+  if (!loaded || options.open) return;
+  if (palace.panel) {
+    if (e.code === 'Escape') {
+      e.preventDefault();
+      palace.close();
+    }
+    return;
+  }
   if (e.altKey || e.ctrlKey || e.metaKey) return;
+  if (mode === 'play' && simulation.powers.choices) {
+    if (/^(Digit|Numpad)[123]$/.test(e.code) && !e.repeat) draft.choose(Number(e.code.at(-1)) - 1);
+    if (e.code === 'Escape' || e.code === 'KeyP') pause();
+    if (e.code !== 'Tab' && e.code !== 'Enter' && e.code !== 'Space') e.preventDefault();
+    return;
+  }
   if (e.target instanceof HTMLButtonElement && (e.code === 'Enter' || e.code === 'Space')) return;
+  if (e.code === 'KeyG' && !e.repeat) return fillRage();
   if (!keys[e.code] && !['Escape', 'KeyP', 'Enter'].includes(e.code)) return;
   e.preventDefault();
   if (e.repeat) return;
@@ -429,15 +687,14 @@ window.addEventListener('keydown', (e) => {
 window.addEventListener('keyup', (e) => {
   if (e.code === 'KeyF') spinInput('keyboard', false);
 });
-// In the menu, drag Pala Rıza to turn him around. A good turn makes him speak.
+// In the menu, drag Pala Rıza to turn him around.
 let grab,
   turnSpeed = 0;
 stage.addEventListener('pointerdown', (e) => {
-  if (mode !== 'menu' || !loaded) return;
-  grab = { id: e.pointerId, x: e.clientX, turned: 0, time: performance.now() };
+  if (mode !== 'menu' || !loaded || palace.panel) return;
+  grab = { id: e.pointerId, x: e.clientX, time: performance.now() };
   stage.setPointerCapture(e.pointerId);
   stage.classList.add('grabbing');
-  audio.wake();
 });
 stage.addEventListener('pointermove', (e) => {
   if (grab?.id !== e.pointerId) return;
@@ -447,11 +704,6 @@ stage.addEventListener('pointermove', (e) => {
   turnSpeed = turn / Math.max(0.008, (now - grab.time) / 1000);
   grab.x = e.clientX;
   grab.time = now;
-  grab.turned += Math.abs(turn);
-  if (grab.turned > 0.6 && !grab.spoke && !audio.speaking('menu')) {
-    grab.spoke = true;
-    audio.shout('menu');
-  }
 });
 for (const event of ['pointerup', 'pointercancel'])
   stage.addEventListener(event, (e) => {
@@ -471,32 +723,57 @@ function settleTurn(dt) {
     if (Math.abs(home - pose.yaw) < 1e-3) pose.yaw = turnSpeed = 0;
   }
 }
-let touch;
+let touch, lastTap;
 stage.addEventListener('pointerdown', (e) => {
-  if (mode === 'play') {
-    touch = { id: e.pointerId, x: e.clientX, y: e.clientY };
-    stage.setPointerCapture(e.pointerId);
+  if (mode !== 'play' || simulation.powers.choices || e.button !== 0) return;
+  if (e.pointerType === 'mouse') {
+    spinInput(e.pointerId, true);
+  } else {
+    if (!e.isPrimary) {
+      touch = lastTap = null;
+      return;
+    }
+    touch = { id: e.pointerId, x: e.clientX, y: e.clientY, time: e.timeStamp };
   }
+  stage.setPointerCapture(e.pointerId);
 });
 function swipe(e) {
   if (touch?.id !== e.pointerId) return;
   const dx = e.clientX - touch.x,
     dy = e.clientY - touch.y;
   if (Math.max(Math.abs(dx), Math.abs(dy)) < Math.min(innerWidth * 0.06, 34)) return;
-  if (mode === 'play')
+  if (mode === 'play' && !simulation.powers.choices)
     simulation.input(
       Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 'left' : 'right') : dy < 0 ? 'jump' : 'slide',
     );
-  touch = null;
+  touch = lastTap = null;
 }
 stage.addEventListener('pointermove', swipe);
 stage.addEventListener('pointerup', (e) => {
+  if (e.pointerType === 'mouse') return spinInput(e.pointerId, false);
   swipe(e);
+  if (touch?.id !== e.pointerId) return;
+  const tap = touch;
   touch = null;
+  if (mode !== 'play' || simulation.powers.choices || e.timeStamp - tap.time > 240) {
+    lastTap = null;
+    return;
+  }
+  // Wait for release so a swipe starting near a previous tap always wins.
+  if (
+    lastTap &&
+    e.timeStamp - lastTap.time <= 330 &&
+    Math.hypot(tap.x - lastTap.x, tap.y - lastTap.y) <= 48
+  ) {
+    lastTap = null;
+    simulation.input('spin');
+  } else lastTap = { ...tap, time: e.timeStamp };
 });
-stage.addEventListener('pointercancel', () => {
-  touch = null;
-});
+for (const event of ['pointercancel', 'lostpointercapture'])
+  stage.addEventListener(event, (e) => {
+    if (e.pointerType === 'mouse') spinInput(e.pointerId, false);
+    if (touch?.id === e.pointerId) touch = lastTap = null;
+  });
 if (matchMedia('(pointer:coarse)').matches)
   document.querySelector('footer').innerHTML =
     '<div>↔ <span data-text="keyLane"></span></div><div>↑ <span data-text="keyJump"></span></div>' +
@@ -505,16 +782,23 @@ if (matchMedia('(pointer:coarse)').matches)
 let lastTip = 'tipDodge';
 function language() {
   applyText();
+  options.translate();
+  palace?.refresh();
+  if (TEST_MODE) $('rage').title = lang === 'tr' ? 'Gazabı doldur (G)' : 'Fill rage (G)';
+  $('slap').title = lang === 'tr' ? 'Osmanlı Tokadı (T)' : 'Ottoman Slap (T)';
+  $('slap').setAttribute('aria-label', $('slap').title);
   $('lang').querySelector('b').textContent = lang.toUpperCase();
   showPlace(simulation.startDistrict);
   $('sound').setAttribute('aria-label', audio.enabled ? t('soundOff') : t('soundOn'));
   if (audio.track) audio.indicate();
   $('tip').textContent = t(lastTip);
+  if (mode === 'end' && simulation.completed) report.draw(simulation);
   if (mode === 'pause' || mode === 'end') {
-    $('title').textContent = mode === 'pause' ? t('paused') : t('ended');
-    $('again').querySelector('span').textContent = mode === 'pause' ? t('resume') : t('again');
+    $('title').textContent =
+      mode === 'pause' ? t('paused') : t(simulation.completed ? 'finished' : 'ended');
+    $('again').querySelector('span').textContent =
+      mode === 'pause' ? t('resume') : t(canContinue() ? 'onward' : 'again');
   }
-  bubble?.write(t('bubbleTop'));
   updateHud();
 }
 $('lang').onclick = () => {
@@ -552,8 +836,17 @@ function camera() {
   const menuFov = (Math.atan(menuHeight / (2 * menuZ)) * 360) / Math.PI;
   // Widen with speed, easing off so the view never bends at any speed.
   const fov = (portrait ? 67 : 57) + 19 * (1 - Math.exp(-Math.max(0, simulation.speed - 8) / 21));
-  const shake = mode === 'fall' ? Math.sin(impact * 71) * 0.088 * (1 - impact) : 0;
+  const giant = simulation.powers.timers.giant || 0;
+  const shake = !preferences.shake
+    ? 0
+    : mode === 'fall'
+      ? Math.sin(impact * 71) * 0.088 * (1 - impact)
+      : giant
+        ? 0.043 * Math.sin(simulation.time * 39)
+        : 0;
   cam.fov = mix(fov, menuFov, t);
+  cam.near = front || mode === 'intro' ? 0.08 : 1.2;
+  cam.far = clamp(simulation.speed * 1.55 + 26, 135, 206);
   const follow = clamp(1 - a * 0.93, 0.32, 0.74);
   const bank = simulation.bank;
   const rise =
@@ -562,11 +855,19 @@ function camera() {
   cam.position.set(
     mix(simulation.x * follow, 0, t) + shake + 0.42 * bank,
     mix(
-      3.68 + (simulation.falling ? impact * 0.96 : simulation.y * 0.17) + 0.3 * Math.abs(bank),
+      3.68 +
+        simulation.branchHeight +
+        (giant ? 1.38 : 0) +
+        (simulation.falling ? impact * 0.96 : simulation.y * 0.17) +
+        0.3 * Math.abs(bank),
       portrait ? 1.66 : 1.58,
       t,
     ),
-    mix((portrait ? 6.62 : 5.59) - (simulation.falling ? impact * 2.48 : 0), menuZ, t),
+    mix(
+      (portrait ? 6.62 : 5.59) + (giant ? 2.2 : 0) - (simulation.falling ? impact * 2.48 : 0),
+      menuZ,
+      t,
+    ),
   );
   cam.rotation.set(
     mix(
@@ -576,7 +877,19 @@ function camera() {
     ),
     0,
     shake * 0.16 + 0.047 * bank,
+    'YXZ',
   );
+  // Swing the chase camera around the runner as the road curves behind
+  // him. A straight tangent can otherwise put it inside a shop or sign.
+  if (!front && mode !== 'intro') {
+    const rear = simulation.route.frame(simulation.distance)(simulation.distance - cam.position.z);
+    const angle = Math.atan2(rear.x, rear.z) * 0.78;
+    const x = cam.position.x - simulation.x,
+      z = cam.position.z;
+    cam.position.x = simulation.x + x * Math.cos(angle) + z * Math.sin(angle);
+    cam.position.z = z * Math.cos(angle) - x * Math.sin(angle);
+    cam.rotation.y = angle;
+  }
   if (mode === 'intro' && !front) {
     const approach = 1 - ease((introTime - 0.55) / (FIRST_STEP - 0.55));
     cam.position.x += (portrait ? 0.68 : 1.52) * approach;
@@ -587,31 +900,70 @@ function camera() {
     cam.fov = mix(cam.fov, portrait ? 56 : 43, approach);
   }
   cam.updateProjectionMatrix();
+  if (palace?.panel === 'shop') return 0;
   return Math.min(2.67, portrait ? 0 : a * menuHeight * 0.197);
 }
 function draw(now) {
   const elapsed = Math.max(0, (now - old) / 1000);
-  const dt = Math.min(elapsed, 0.1);
+  const frameTime = Math.min(elapsed, 0.1);
+  const dt = frameTime * draft.frame(frameTime, mode === 'play');
   old = now;
   const here = district(simulation, simulation.distance);
   audio.keepMusic(mode);
+  const frozen =
+    mode === 'pause' || mode === 'end' || (mode === 'play' && dt === 0 && !$('draft').hidden);
+  if (frozen && frozenFrame) {
+    requestAnimationFrame(draw);
+    return;
+  }
+  frozenFrame = frozen;
   if (mode !== 'pause' && mode !== 'end') {
     time += dt;
     if (mode === 'intro') openingShot(elapsed);
-    else if (mode === 'play') {
+    else if (mode === 'play' && simulation.powers.charge) {
+      simulation.step(elapsed);
+      updateHud();
+    } else if (mode === 'play') {
       acc += dt;
       while (acc >= STEP) {
         simulation.step(STEP);
+        if (simulation.completed) {
+          acc = 0;
+          break;
+        }
+        const grounded =
+          simulation.slide > 0 && simulation.y === 0 && !simulation.dead && !simulation.falling;
+        if (grounded && !slidingOnGround) audio.shout('slideCry');
+        slidingOnGround = grounded;
         acc -= STEP;
+        if (simulation.powers.choices && $('draft').hidden) {
+          acc = 0;
+          break;
+        }
+      }
+      if (simulation.completed) {
+        updateHud();
+        requestAnimationFrame(draw);
+        return;
+      }
+      for (const effect of simulation.powers.effects) {
+        if (effect.id !== 'slap') continue;
+        for (const o of effect.targets) {
+          if (o.pendingImpact && simulation.time >= o.slapAt) {
+            o.pendingImpact = false;
+            showImpact(o, o.launched !== undefined);
+          }
+        }
       }
       unlockCheck();
+      if (onCampaign) palace.career.tick(simulation);
       // Announce a new best once per run, the moment it is passed.
       if (!recordCalled && record > 0 && simulation.score > record) {
         recordCalled = true;
         audio.shout('record');
         audio.flourish();
       }
-      if (simulation.time >= nextQuip) {
+      if ($('draft').hidden && simulation.time >= nextQuip) {
         if (audio.quiet()) {
           const pick = QUIPS.filter((q) => q !== lastQuip);
           lastQuip = pick[Math.floor(Math.random() * pick.length)];
@@ -622,10 +974,15 @@ function draw(now) {
       // Footfalls land twice per stride cycle, at the same phase hero.js
       // uses to plant each foot.
       const stride = Math.floor((simulation.distance * 0.54 + simulation.time * 6 - 0.33) / Math.PI);
-      const grounded = simulation.y < 0.02 && !simulation.slide && !simulation.falling && !simulation.dead;
-      if (stride !== lastStride && grounded) audio.footstep(here);
+      const grounded =
+        simulation.y < 0.02 && !simulation.slide && !simulation.falling && !simulation.dead;
+      if ($('draft').hidden && stride !== lastStride && grounded) {
+        audio.footstep(here);
+        if (here === 4) env.burst(simulation.x + 0.22 * (stride % 2 ? 1 : -1), 0.34, 0.1, 7, 0x84ecff);
+      }
       lastStride = stride;
-      audio.drums(simulation.speed * 3.6);
+      if ($('draft').hidden) audio.drums(simulation.powers.timers.march ? 180 : simulation.speed * 3.6);
+      else audio.stopWind();
       updateHud();
     } else if (mode === 'fall') {
       impact = clamp(impact + dt * (simulation.falling ? 1.09 : 1.85));
@@ -641,17 +998,34 @@ function draw(now) {
       $('flash').style.opacity = Math.max(0, 1 - 2 * impact);
       if (impact >= 1) state('end');
     }
-    audio.ambience(here, mode === 'play' || mode === 'intro');
-    if (mode === 'menu') settleTurn(dt);
+    audio.ambience(
+      here,
+      (mode === 'play' && !simulation.powers.charge && $('draft').hidden) || mode === 'intro',
+    );
+    if (mode === 'menu' && !palace.panel) {
+      settleTurn(dt);
+      if (!options.open && !document.hidden) audio.menuIdle(Math.min(elapsed, 0.5));
+    }
     const homeX = camera();
     pose(simulation, dt, time, front, homeX, impact, mode === 'intro' && !front ? INTRO - introTime : 0);
-    bubble.update(mode === 'menu' && audio.speaking('menu'), dt, time, { x: homeX, y: 2.15, z: 0 }, cam);
+    personality(
+      simulation,
+      dt,
+      time,
+      palace.panel || mode,
+      audio.speechFrame(),
+      cam,
+      pose.showSlap ? (time - pose.showSlap.start) * 0.61 : undefined,
+    );
+    palace.shop.update(simulation, time);
     env.draw(simulation, time, dt, front, cam);
   } else {
     camera();
     audio.ambience(here, false);
   }
-  renderer.render(scene, cam);
+  const winding = simulation.powers.charge;
+  if (winding) chargeShot.render(winding.elapsed, preferences.shake);
+  else renderer.render(scene, cam);
   requestAnimationFrame(draw);
 }
 // The browser prepares gradients, shadows and glyphs the first time an
@@ -667,6 +1041,9 @@ async function warmInterface() {
   $('turn').querySelector('span').textContent = t('turnRight');
   $('curtain').style.cssText = '--fade:0.5;--bars:8vh';
   $('flash').style.opacity = 1;
+  // Include the segmented rage meter. Its first paint needs the fill
+  // percentage and label normally assigned when gameplay begins.
+  draft.frame(0, true);
   updateHud();
   for (const look of ['menu', 'intro', 'opening', 'play', 'charging', 'active', 'end']) {
     body.dataset.mode = { opening: 'intro', charging: 'play', active: 'play' }[look] || look;
@@ -677,10 +1054,33 @@ async function warmInterface() {
     $('spin').classList.toggle('charging', look === 'charging');
     $('spin').classList.toggle('active', look === 'active');
     $('title').textContent = t('ended');
+    // A completely full ring and a zero-width progress bar skip their
+    // partial-fill paint paths. Exercise those states before the first run.
+    $('spin').style.setProperty(
+      '--charge',
+      look === 'charging' ? '137deg' : look === 'active' ? '36deg' : '360deg',
+    );
+    $('location').style.setProperty('--metres', 0.3);
     await wait();
+    if (look === 'play' || look === 'active' || look === 'charging') {
+      $('result').hidden = $('curtain').hidden = true;
+      $('flash').style.opacity = 0;
+      $('turn').hidden = look !== 'charging';
+      $('guide').hidden = look === 'play';
+      // Exercise both the initial counter widths and the wider layout
+      // after picking up coins. Restore all values from the run below.
+      const metres = look === 'play' ? 1 : look === 'charging' ? 5 : 16;
+      const coins = look === 'play' ? 0 : look === 'charging' ? 1 : 6;
+      $('coins').textContent = fmt(coins);
+      $('score').textContent = fmt(metres + coins * 25);
+      $('metres').textContent = fmt(metres) + ' / ' + fmt(FINISH) + ' m';
+      $('location').style.setProperty('--metres', metres / FINISH);
+    }
+    if (look === 'end') $('flash').style.opacity = 1;
     await wait();
   }
   $('spin').classList.remove('charging', 'active');
+  updateHud();
   $('flash').style.opacity = '';
   $('curtain').style.cssText = '';
   for (const el of shown) el.hidden = true;
@@ -702,23 +1102,31 @@ async function load() {
   };
   await step(t('loadHero'));
   pose = await makeHero(scene);
+  chargeShot = makeChargeShot(scene, renderer, cam, pose.root);
+  pose.moves = poseMoves;
+  palace = createPalace({ pose, testMode: TEST_MODE, sim: simulation, audio });
+  personality = createPersonality({ root: pose.root, scene, lang: () => lang });
+  lightActor(pose.root);
   await step(t('loadRaiders'));
-  await loadHazards();
-  // The balloon paints its words with the page fonts, so wait for them.
-  await Promise.all(['900 150px Cinzel', '600 128px Barlow'].map((f) => document.fonts.load(f)));
-  bubble = makeBubble(scene, t('bubbleTop'));
+  await Promise.all([loadHazards(), artworkReady]);
   for (const job of jobs) {
     const id = districts.findIndex((d) => d.name === job.label);
     await step(t('building', id < 0 ? t('loadRoads') : placeName(id)));
     job.run();
   }
   await step(t('loadSounds'));
-  await audio.prepare();
+  await Promise.all([audio.prepare(), palace.career.prepare()]);
   await step(t('loadLamps'));
   camera();
   pose(simulation, 0, 0, front, 0, 0);
   env.draw(simulation, 0, 0, front, cam);
   await env.warm(renderer, cam);
+  chargeShot.render(1.2, false);
+  renderer.render(scene, cam);
+  // Let the driver finish the full-screen passes before the browser
+  // paints the short-lived interface states under the loading screen.
+  const gl = renderer.getContext();
+  gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
   await step(t('loadBanners'));
   await warmInterface();
   window.loading?.(1, t('loadDone'));

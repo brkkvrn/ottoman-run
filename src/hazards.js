@@ -1,9 +1,12 @@
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import bandit from '../model/KaraEskiya.glb';
+import { loadHazards as loadEnemies } from './enemies.js';
+import { loadVendor } from './vendor.js';
 import { T, group, box, ball, cyl, disc, ring, bake, shadow, line } from './shapes.js';
 import { oak, lime, brass, lapis, jade, ruby, plank, panel, mosaic, fountain } from './ornament.js';
-import { action } from './journey.js';
+import { action, cargoAngle, contactAt } from './journey.js';
 import { selvi } from './trees.js';
+export async function loadHazards() {
+  await Promise.all([loadEnemies(), loadVendor()]);
+}
 function cask(g, x, y, z, len, r) {
   const t = group(g, x, y, z);
   t.rotation.z = Math.PI / 2;
@@ -74,9 +77,12 @@ function overhead(g, kind, w) {
       a = w / n - 0.09;
     const h = group(g, x, 0, 0);
     if (kind === 'cargo') {
-      for (const s of [-1, 1]) cyl(h, oak, s * a * 0.33, 2.73, 0, 0.026, 0.026, 0.86, 6);
-      chest(h, 0, 2.01, 0, 1, false);
-      for (const s of [-1, 1]) box(h, 0xb88c58, 0.54 * s, 2, 0, 0.055, 1.06, 1.16);
+      const swing = group(g.parent, x, 3.16, 0);
+      swing.name = 'CargoSwing';
+      for (const s of [-1, 1]) cyl(swing, oak, s * a * 0.33, -0.43, 0, 0.026, 0.026, 0.86, 6);
+      chest(swing, 0, -1.15, 0, 1, false);
+      for (const s of [-1, 1]) box(swing, 0xb88c58, 0.54 * s, -1.16, 0, 0.055, 1.06, 1.16);
+      bake(swing);
     } else if (kind === 'chain') {
       for (let i = -4; i <= 4; i++) {
         const link = ring(
@@ -108,75 +114,6 @@ function overhead(g, kind, w) {
     }
   }
 }
-// Kara Eşkıya, modelled from the Higgsfield turnaround sheet
-// (model/eskiya/build.py). Decoded once while the game loads.
-let raiderMesh;
-export async function loadHazards() {
-  const { scene } = await new GLTFLoader().parseAsync(bandit.buffer, '');
-  scene.traverse((m) => {
-    if (!m.isMesh) return;
-    // Lit like Pala Rıza so both read the same under the district light.
-    m.material.color.setScalar(0.79);
-    m.material.emissiveMap = m.material.map;
-    m.material.emissive.setScalar(0.29);
-    m.material.map.anisotropy = 4;
-    m.castShadow = false;
-    idle(m.material);
-    raiderMesh = m;
-  });
-}
-// The model has no skeleton, so the idle stance is a vertex shader: the
-// chest and belly breathe, the arms hang from the shoulders and swing a
-// little out of step, and the head turns slowly. Each raider takes its own
-// phase from where it stands, so a row of them never moves in unison.
-const raiderTime = { value: 0 };
-function idle(material) {
-  material.onBeforeCompile = (shader) => {
-    shader.uniforms.uIdle = raiderTime;
-    shader.vertexShader = shader.vertexShader
-      .replace(
-        '#include <common>',
-        `#include <common>
-uniform float uIdle;
-vec3 idlePose(vec3 p) {
-  float phase = dot(modelMatrix[3].xz, vec2(1.7, 2.3));
-  float t = uIdle + phase;
-  // Breath: the torso widens and deepens, most at the belly.
-  float torso = smoothstep(0.62, 0.95, p.y) * (1.0 - smoothstep(1.55, 1.8, p.y))
-    * (1.0 - smoothstep(0.5, 0.66, abs(p.x)));
-  float breath = sin(t * 2.1);
-  p.xz *= 1.0 + torso * 0.022 * breath;
-  p.y += torso * 0.012 * (breath + 1.0) * (p.y - 0.62);
-  // Arms: rigid below the shoulder, swinging forward and back and a little
-  // outward, each side out of step with the other.
-  float side = sign(p.x);
-  float arm = smoothstep(0.5, 0.66, abs(p.x)) * (1.0 - smoothstep(1.4, 1.62, p.y));
-  float swing = arm * (0.07 * sin(t * 1.6 + side * 1.4) + 0.025 * sin(t * 3.3 + side));
-  float spread = arm * side * 0.035 * (0.6 + 0.4 * sin(t * 2.1 + 0.6));
-  vec2 yz = vec2(p.y - 1.5, p.z);
-  p.y = 1.5 + yz.x * cos(swing) - yz.y * sin(swing);
-  p.z = yz.x * sin(swing) + yz.y * cos(swing);
-  vec2 xy = vec2(p.x - side * 0.6, p.y - 1.5);
-  p.x = side * 0.6 + xy.x * cos(spread) - xy.y * sin(spread);
-  p.y = 1.5 + xy.x * sin(spread) + xy.y * cos(spread);
-  // Head and beard: a slow look around and a small nod.
-  float head = smoothstep(1.72, 1.92, p.y);
-  float look = head * 0.11 * sin(t * 0.7);
-  float nod = head * 0.04 * sin(t * 1.3 + 1.0);
-  p.xz = vec2(p.x * cos(look) + p.z * sin(look), -p.x * sin(look) + p.z * cos(look));
-  vec2 hz = vec2(p.y - 1.85, p.z);
-  p.y = mix(p.y, 1.85 + hz.x * cos(nod) - hz.y * sin(nod), head);
-  p.z = mix(p.z, hz.x * sin(nod) + hz.y * cos(nod), head);
-  return p;
-}`,
-      )
-      .replace('#include <begin_vertex>', 'vec3 transformed = idlePose(vec3(position));');
-  };
-  material.customProgramCacheKey = () => 'raider-idle';
-}
-function raider(g) {
-  g.add(raiderMesh.clone());
-}
 function cannon(g) {
   for (const s of [-1, 1]) {
     const a = group(g, 0.74 * s, 0.64, 0);
@@ -199,8 +136,7 @@ export function hazard(kind, wide = false) {
   const model = new T.Group(),
     g = group(model),
     w = wide ? 7.62 : 1.99;
-  if (kind === 'raider') raider(g);
-  else if (kind === 'cannon') cannon(g);
+  if (kind === 'cannon') cannon(g);
   else if (kind === 'drum') {
     cyl(g, ruby, 0, 0.5, 0, 0.79, 0.79, 0.81, 18);
     for (let i = 0; i < 18; i++) {
@@ -241,7 +177,7 @@ export function hazard(kind, wide = false) {
     if (wide)
       for (let j = -2; j <= 2; j++)
         cyl(g, ruby, j * 1.2, 0, 0, 0.458, 0.458, 0.21, 14).rotation.z = Math.PI / 2;
-  } else if (kind === 'coffer') chest(g, 0, 0.49, 0, 1.02, true);
+  } else if (kind === 'coffer' || kind === 'crate') chest(g, 0, 0.49, 0, 1.02, kind === 'coffer');
   else if (kind === 'freight' || kind === 'spices') {
     for (let i = 0; i < 3; i++) chest(g, 0, 0.48 + i * 0.95, 0, 1, kind === 'spices' && i !== 1);
     if (kind === 'spices')
@@ -288,17 +224,12 @@ export function hazard(kind, wide = false) {
       box(g, brass, s * 0.47, 0.54, 0.685, 0.163, 0.19, 0.033);
     }
   } else throw Error(kind);
-  if (kind !== 'raider') bake(g);
+  bake(g);
   if (kind !== 'gap' && kind !== 'seal') shadow(model, 0, 0, w + 0.45, 1.98, 0.68);
   return model;
 }
 export function animateHazard(model, o, time, dist, base) {
   const body = model.children[0];
-  if (o.kind === 'raider') {
-    // Planted on the ground, shifting his weight from foot to foot.
-    raiderTime.value = time;
-    body.rotation.z = 0.018 * Math.sin(time * 1.1 + o.lane * 2);
-  }
   if (o.kind === 'barrel' || o.kind === 'roller') {
     body.position.y = 0.47;
     body.rotation.x = time * 4.7;
@@ -309,6 +240,8 @@ export function animateHazard(model, o, time, dist, base) {
     model.position.y = base + o.height + 0.11 * Math.sin(time * 5);
   }
   if (o.kind === 'trolley') body.rotation.z = 0.038 * Math.sin(time * 12);
-  if (o.kind === 'cargo' || o.kind === 'chain') body.rotation.x = 0.08 * Math.sin(time * 3);
+  if (o.kind === 'chain') body.rotation.x = 0.08 * Math.sin(time * 3);
+  if (o.kind === 'cargo') model.getObjectByName('CargoSwing').rotation.x = cargoAngle(o, time);
+  if (o.kind === 'coffer' || o.kind === 'crate') body.position.z = o.at - contactAt(o, time);
   if (o.kind === 'portcullis') body.position.y = Math.min(2.4, Math.max(0, (o.at - dist - 16) * 0.32));
 }

@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Runner, STEP, LANE, MAX_SPEED } from '../src/runner.js';
-import { pickup, action, district } from '../src/journey.js';
+import { pickup, action, district, gapOnTile, speedAt } from '../src/journey.js';
 function until(sim, d) {
   while (sim.distance < d && !sim.dead) sim.step(STEP);
 }
-test('first cart, score, death and restart', () => {
+test('first fruit stall, score, death and restart', () => {
   const sim = new Runner();
   until(sim, 30);
   assert(sim.dead);
@@ -16,7 +16,7 @@ test('first cart, score, death and restart', () => {
   assert(!sim.dead);
   assert.equal(sim.x, 0);
 });
-test('jump over cart then slide under rug then dodge spices', () => {
+test('jump over stall then slide under rug then dodge spices', () => {
   const sim = new Runner();
   until(sim, 22.8);
   sim.input('jump');
@@ -46,18 +46,16 @@ test('wrong moves cause impacts', () => {
     assert(sim.dead);
   }
 });
-test('500 rows at increasing speed with real controls and no shield rescues', () => {
+test('1500 rows at increasing speed with real controls and no shield rescues', () => {
   const seen = new Set();
-  for (let start = 0; start < 6; start++) {
+  for (let start = 0; start < 10; start++) {
     const speedCalls = [];
     const sim = new Runner((name, o) => {
       if (name === 'speed') speedCalls.push(o);
       if (name === 'hit' || name === 'save') assert.fail(name + ' ' + o.kind + ' at ' + o.at);
     });
     sim.reset(22 + start, start);
-    // Beyond 300 km/h the autopilot's fixed timing, not the course, sets
-    // the limit, so stop checking there.
-    for (let i = 0; i < 500 && sim.speed * 3.6 < 300; i++) {
+    for (let i = 0; i < 150; i++) {
       const hazards = sim.objects.filter((o) => !pickup(o) && o.at > sim.distance);
       const at = Math.min(...hazards.map((o) => o.at));
       assert(Number.isFinite(at));
@@ -87,7 +85,72 @@ test('500 rows at increasing speed with real controls and no shield rescues', ()
     assert(sim.distance > 3500);
     assert(sim.turnsMade > 25);
   }
-  assert.equal(seen.size, 6);
+  assert.equal(seen.size, 10);
+});
+test('every gap has a matching cut deck, with reaction time after each bend through 20 km', () => {
+  for (let zone = 0; zone < 10; zone++) {
+    const sim = new Runner();
+    sim.reset(302 + zone, zone);
+    for (let start = 0; start < 20000;) {
+      sim.distance = start;
+      sim.speed = speedAt(start);
+      sim.route.extend(start);
+      sim.populate();
+      const end = sim.route.turns.find((t) => t.at > start).at;
+      const rows = sim.objects.filter((o) => !pickup(o) && o.at >= start && o.at < end);
+      assert(new Set(rows.map((o) => o.at)).size >= (end > 500 ? 3 : 2));
+      if (start) assert((rows[0].at - start) / speedAt(end) >= 1.24);
+      for (const o of rows.filter((o) => o.kind === 'gap')) {
+        const tile = 12 * Math.floor(o.at / 12);
+        assert(tile >= start + 12 && tile <= end - 24);
+        assert(gapOnTile(sim.objects, tile));
+        assert.equal(o.at, tile + 6);
+      }
+      start = end + 12;
+      sim.objects = sim.objects.filter((o) => o.at >= start);
+    }
+  }
+});
+test('the garden fork rewards a jump and leaves a free route on the other side', () => {
+  const play = (lane, jump) => {
+    const sim = new Runner();
+    sim.reset(2, 5);
+    sim.moveTo(lane);
+    until(sim, 14.9);
+    if (jump) sim.input('jump');
+    until(sim, 23);
+    return sim;
+  };
+  const clear = play(1, false),
+    risky = play(-1, true);
+  assert(!clear.dead && !risky.dead);
+  assert(risky.coins > clear.coins);
+  assert(play(-1, false).dead);
+  assert(play(0, true).dead);
+});
+test('new mechanisms require the matching action even while spinning', () => {
+  for (const [kind, command] of [
+    ['hoist', 'slide'],
+    ['ridge', 'jump'],
+    ['surge', 'jump'],
+    ['stall', 'jump'],
+    ['sentinel', 'spin'],
+    ['shutter', 'left'],
+    ['piston', 'left'],
+    ['hedge', 'left'],
+  ]) {
+    for (const valid of [false, true]) {
+      const sim = new Runner();
+      sim.objects = [
+        { kind, at: 9, lane: 0, passage: -1, wide: ['hoist', 'ridge', 'surge'].includes(kind) },
+      ];
+      until(sim, 6);
+      sim.input(valid ? command : command === 'spin' ? 'jump' : 'spin');
+      until(sim, 11);
+      assert.equal(sim.dead, !valid, kind);
+      if (kind === 'sentinel' && valid) assert.equal(sim.defeated, 1);
+    }
+  }
 });
 test('gap requires a jump even on the outer lane', () => {
   for (const jump of [false, true]) {
@@ -311,4 +374,87 @@ test('late corner input and end of bend both ease the body and camera', () => {
   assert(!sim.dead);
   assert(peak > 0.99);
   assert.equal(previous, 0);
+});
+test('each five kills grant a unique three-card offer and bonuses reset on restart', () => {
+  const s = new Runner();
+  s.reset(13);
+  for (let i = 1; i <= 10; i++) {
+    s.destroy({ kind: 'raider', lane: 0, at: 14 + i });
+    assert.equal(Boolean(s.powers.choices), i >= 5);
+  }
+  for (let i = 0; i < 2; i++) {
+    const choices = s.powers.choices;
+    assert.equal(new Set(choices.map((c) => c.id)).size, 3);
+    assert.equal(choices, s.powers.choices);
+    s.powers.choose(s, 0);
+  }
+  assert.equal(s.powers.rank, 2);
+  assert.equal(
+    Object.values(s.powers.buff).reduce((a, b) => a + b),
+    2,
+  );
+  s.reset();
+  assert.equal(s.powers.rage + s.powers.rank + s.powers.lives, 0);
+});
+test('slap, cannon and arrow storm have different ranges and target rules', () => {
+  for (const [id, dead] of [
+    ['slap', [0, 1, 2]],
+    ['cannon', [1, 3]],
+    ['arrows', [0, 2, 4]],
+  ]) {
+    const s = new Runner();
+    s.objects = ['raider', 'cart', 'sentinel', 'column', 'raider', 'gap', 'coin'].map((kind, i) => ({
+      kind,
+      at: [7, 8, 12, 38, 51, 14, 11][i],
+      lane: [-1, 0, 1, 0, 1, 0, 0][i],
+    }));
+    s.powers.hasSlap = true;
+    if (id === 'slap') {
+      s.powers.palms = 4;
+      s.input('slap');
+      s.step(3.61);
+    } else s.powers.cast(s, id);
+    assert.deepEqual(
+      s.objects.flatMap((o, i) => (o.taken || o.launched !== undefined ? [i] : [])),
+      dead,
+    );
+  }
+});
+test('giant breaks rows, armour saves twice, march doubles glory, purse pulls off-lane coins', () => {
+  const s = new Runner();
+  s.objects = [-1, 0, 1].map((lane) => ({ kind: 'column', lane, at: 6 }));
+  s.powers.cast(s, 'giant');
+  until(s, 9);
+  assert.equal(s.smashed, 3);
+  s.reset();
+  s.objects = [4, 13, 22].map((at) => ({ kind: 'column', lane: 0, at }));
+  s.powers.cast(s, 'armor');
+  until(s, 16);
+  assert(!s.dead);
+  assert.equal(s.powers.lives, 0);
+  until(s, 24);
+  assert(s.dead);
+  s.reset();
+  s.objects = [];
+  s.add('coin', -1, 4);
+  s.powers.cast(s, 'purse');
+  s.powers.cast(s, 'march');
+  assert.equal(s.powers.rate, 0.7);
+  until(s, 6);
+  assert.equal(s.coins, 2);
+  assert.equal(s.score, 62);
+});
+test('horse and slap are retired from the deck without shifting the remaining card illustrations', async () => {
+  const { cardArt, deck } = await import('../src/powers.js');
+  assert.equal(deck.length, 6);
+  assert(!deck.includes('slap'));
+  assert.equal(cardArt.indexOf('march'), 3);
+  for (let id = 0; id < 10; id++) {
+    const s = new Runner();
+    s.reset(50, id);
+    s.powers.rage = 5;
+    assert(!s.powers.choices.some((card) => card.id === 'horse'));
+    s.powers.cast(s, 'horse');
+    assert(!s.powers.timers.horse);
+  }
 });

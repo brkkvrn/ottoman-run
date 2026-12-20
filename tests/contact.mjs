@@ -1,5 +1,5 @@
 import { build } from 'esbuild';
-import { chromium } from 'playwright-core';
+import { launchGraphics } from './graphics.mjs';
 import assert from 'node:assert/strict';
 
 // Follow the toe in the real game scene. The stone UV under it must remain
@@ -10,16 +10,63 @@ const js = await build({
     contents: `
     import * as T from 'three';
     import {world} from './src/world.js';
-    import {loadHazards} from './src/hazards.js';
+    import {loadHazards,hazard,animateHazard} from './src/hazards.js';
+    import {trial,animateTrial} from './src/trials.js';
+    import {contactAt} from './src/journey.js';
     import {makeHero} from './src/hero.js';
     import {CONTACT_TRAVEL} from './src/motion.js';
     import {Runner} from './src/runner.js';
+    import {speedAt, GAP_HALF} from './src/journey.js';
     window.check=async()=>{
       await loadHazards();
+      const rack=trial('hoist'), cargo=hazard('cargo'), one={kind:'cargo',lane:0,at:57};
+      const rackX=[],cargoZ=[];
+      for(let i=0;i<180;i++){
+        const t=i/60;
+        animateTrial(rack,{kind:'hoist',at:31},t,29);
+        animateHazard(cargo,one,t,55,0);
+        const anchor=cargo.getObjectByName('CargoSwing');
+        const center=anchor.localToWorld(new T.Vector3(0,-1.15,0));
+        if(Math.abs(57-center.z-contactAt(one,t))>1e-5)throw Error('Cargo collision drift');
+        if(anchor.position.y!==3.16||anchor.position.z!==0)throw Error('Detached cargo');
+        for(const rope of [rack.children[2],rack.children[3]]){
+          const tip=rope.localToWorld(new T.Vector3(0,-2.14,0));
+          if(Math.abs(tip.x-rope.position.x-rack.children[1].position.x)>1e-5)throw Error('Detached rope');
+        }
+        rackX.push(rack.children[1].position.x);
+        cargoZ.push(center.z);
+      }
+      if(Math.max(...rackX)-Math.min(...rackX)<1 || Math.max(...cargoZ)-Math.min(...cargoZ)<.7)throw Error('Swing lost');
       const scene=new T.Scene(),env=world(scene),pose=await makeHero(scene);
       const cam=new T.PerspectiveCamera(55,1,.1,120)
       const ray=new T.Raycaster(),down=new T.Vector3(0,-1,0)
       const result=[]
+      // Probe the actual textured triangles either side of the physics boundary.
+      for(let zone=0;zone<10;zone++){
+        const sim=new Runner()
+        sim.reset(23,zone)
+        let gap
+        for(let d=0;d<=20000&&!gap;d+=48){
+          sim.distance=d
+          sim.speed=speedAt(d)
+          sim.route.extend(d)
+          sim.objects=sim.objects.filter(o=>o.at>=d)
+          sim.populate()
+          gap=sim.objects.find(o=>o.kind==='gap'&&o.at>=5736)
+        }
+        if(!gap)throw Error('No late gap in zone '+zone)
+        sim.distance=gap.at-3
+        sim.speed=speedAt(sim.distance)
+        sim.route.extend(sim.distance)
+        env.draw(sim,0,.016,0,cam)
+        scene.updateMatrixWorld(true)
+        const decks=scene.getObjectsByProperty('name','BrokenDeck')
+        for(const x of [-2.2,0,2.2])for(const sign of [-1,1])for(const edge of [-.03,.03]){
+          ray.set(new T.Vector3(x,1,-3+sign*(GAP_HALF+edge)),down)
+          const hit=ray.intersectObjects(decks,true).some(h=>Math.abs(h.point.y)<.01)
+          if(hit!==(edge>0))throw Error('Deck mismatch '+[zone,gap.at,x,sign,edge])
+        }
+      }
       for(const speed of [8,13,19,80/3.6]){
         let maxSlip=0
         for(const side of ['L','R']){
@@ -62,10 +109,7 @@ const js = await build({
   loader: { '.glb': 'binary', '.jpg': 'dataurl' },
   write: false,
 });
-const browser = await chromium.launch({
-  executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe',
-  headless: true,
-});
+const browser = await launchGraphics();
 try {
   const page = await browser.newPage();
   await page.addScriptTag({ content: js.outputFiles[0].text });

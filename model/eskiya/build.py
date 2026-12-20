@@ -6,11 +6,15 @@
 # Each horizontal slice is rounded so that the body is not a stack of
 # rectangles, and every triangle is textured from the view that sees it best.
 import io
+import os
 import json
 import struct
 import sys
 
+for name in ('OPENBLAS_NUM_THREADS', 'MKL_NUM_THREADS', 'OMP_NUM_THREADS'):
+    os.environ[name] = '1'
 import cv2
+cv2.setNumThreads(2)
 import fast_simplification
 import numpy as np
 from scipy import ndimage

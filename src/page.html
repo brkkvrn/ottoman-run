@@ -15,8 +15,9 @@
 <style>/*style*/</style>
 </head>
 <body data-mode="menu">
+<small id="buildTag">v1.0 · <!--build--></small>
 <div id="loader" role="progressbar" data-label="loading" aria-label="Oyun yükleniyor" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
- <h1><span data-title="Ottoman">Ottoman</span><span data-title="Run">Run</span></h1>
+ <h1><span data-title="Ottoman">Ottoman</span><span data-title="Run">Run<sup>®</sup></span></h1>
  <div class="bar"><i></i></div>
  <p><span id="loadText">Sefer hazırlanıyor</span> <b id="loadPercent">0%</b></p>
 </div>
@@ -43,9 +44,29 @@ if (english) document.getElementById('loader').setAttribute('aria-label', 'Loadi
 loading(0.03, english ? 'Downloading the game' : 'Oyun indiriliyor');
 </script>
 <!--fanfare-->
-<script>loading(0.38)</script>
+<script>
+  loading(0.38);
+  // Request audible playback before parsing the large 3D bundle.
+  const menuSong = document.getElementById('lobby');
+  let initialSound = {};
+  try {initialSound = JSON.parse(localStorage.getItem('ottoman:options')) || {};} catch {}
+  if (menuSong && !document.hidden && initialSound.enabled!==false && initialSound.musicEnabled!==false) {
+    const level = initialSound.music;
+    menuSong.volume = .75 * (Number.isFinite(level) && level>=0 && level<=100 ? level/100 : 1);
+    menuSong.play().catch((error) => {
+      if (error.name === 'NotAllowedError') menuSong.dataset.blocked = 'true';
+    });
+  }
+</script>
 <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute" aria-hidden="true">
 <defs>
+<defs>
+ <linearGradient id="brassHud" x2=".25" y2="1"><stop stop-color="#fff8bd"/><stop offset=".54" stop-color="#ffc052"/><stop offset="1" stop-color="#c56521"/></linearGradient>
+ <symbol id="palmIcon" viewBox="0 0 40 40"><path fill="currentColor" stroke="#4a1823" stroke-width=".8" d="M11 33 3 20Q2 17 5 17L11 22 8 9Q8 5 12 6L16 17 14 5Q14 1 18 2L21 16 21 4Q23 1 25 4L26 17 29 8Q33 5 33 10L32 26 28 33Z"/><path d="M12 34H29V38H12Z" fill="currentColor"/><path d="M21 19l2 3 4 2-4 2-2 4-2-4-4-2 4-2z" fill="#832427" stroke="none"/></symbol>
+ <symbol id="sunMark" viewBox="0 0 48 48"><path fill="url(#brassHud)" stroke="#fee7a4" d="m24 1 6 9 10-2-2 10 9 6-9 6 2 10-10-2-6 9-6-9-10 2 2-10-9-6 9-6-2-10 10 2z"/><circle cx="24" cy="24" r="13" fill="#8d232b" stroke="#ffdc84" stroke-width="2"/><path fill="#ffe5a0" d="M29 16a9.2 9.2 0 1 0 0 16 8.4 8.4 0 0 1 0-16M29 20l1.2 2.7L33 24l-2.8 1.2L29 28l-1.1-2.8L25 24l2.9-1.3z"/></symbol>
+ <symbol id="goldMark" viewBox="0 0 32 32"><circle cx="16" cy="16" r="15" fill="url(#brassHud)" stroke="#fff2b1"/><circle cx="16" cy="16" r="11.7" fill="none" stroke="#b95912" stroke-width="1.5" stroke-dasharray="2 1"/><path stroke="#9c4b14" fill="none" stroke-width="1.7" stroke-linecap="round" d="M11 10v9q3 5 12-6-1-4-9 3-7 6-4 7 7 1 8-14m-4 1v7m1 5 7-2"/></symbol>
+ <symbol id="wingMark" viewBox="0 0 32 32"><path fill="url(#brassHud)" d="M1 9h14l16-5-7 9-12 1 10 2-5 4-9-2 7 4-6 6z"/></symbol>
+</defs>
 <symbol id="trophy" viewBox="0 0 24 24"><path d="M5 3h14v3h4c0 6-2 8-7 8a8 8 0 0 1-3 2v3h4v2H7v-2h4v-3a8 8 0 0 1-3-2C3 14 1 12 1 6h4zm0 5H3c.2 2.3 1.3 3.6 3.5 4zM19 8l-1.5 4c2-.4 3.1-1.7 3.5-4z"/></symbol>
 <symbol id="snd" viewBox="0 0 24 24"><path d="M2 9h4l6-5v16l-6-5H2z"/><path class="stroke" d="M15 8q4 4 0 8m3-11q7 7 0 14"/></symbol>
 <symbol id="mute" viewBox="0 0 24 24"><path d="M2 9h4l6-5v16l-6-5H2z"/><path class="stroke" d="m16 9 6 6m0-6-6 6"/></symbol>
@@ -63,31 +84,52 @@ loading(0.03, english ? 'Downloading the game' : 'Oyun indiriliyor');
 <canvas id="stage" data-label="stage" aria-label="Pala Rıza’nın İstanbul seferi"></canvas>
 <canvas id="swap" aria-hidden="true"></canvas>
 <div class="shade"></div>
-<div id="location" class="glass"><span id="region"></span><span id="shields"></span></div>
+<div id="location"><span id="region"></span><b id="metres"></b><span id="shields"></span><i></i></div>
 <div id="guide" hidden></div>
+<div id="powerDock">
+<button type="button" id="rage" disabled><span></span><i></i><b id="activePowers"></b></button>
+</div>
+<section id="draft" role="dialog" aria-modal="true" aria-labelledby="draftTitle" hidden>
+  <div id="rank"></div><h2 id="draftTitle"></h2>
+  <div id="cards"></div><div id="draftHelp"></div>
+</section>
 <header>
  <div id="best" class="glass"><svg><use href="#trophy"/></svg><span data-text="best">EN İYİ SEFER</span> <b id="record">0</b></div>
- <div id="hud" class="glass">
- <div><span data-text="score">ŞAN</span><b id="score">0</b></div><div><span class="coin"></span> <span data-text="coins">AKÇE</span><b id="coins">0</b></div>
- <div><span data-text="speed">SÜRAT</span><b><span id="speed">0</span> <small data-text="kmh">km/sa</small></b></div>
+ <div id="hud">
+ <div><svg aria-hidden="true"><use href="#sunMark"/></svg><span data-text="score">ŞAN</span><b id="score">0</b></div>
+ <div><svg aria-hidden="true"><use href="#goldMark"/></svg><span data-text="coins">AKÇE</span><b id="coins">0</b></div>
+ <div><svg aria-hidden="true"><use href="#wingMark"/></svg><span data-text="speed">SÜRAT</span><b><span id="speed">0</span> <small data-text="kmh">km/sa</small></b></div>
  </div>
  <nav>
  <button class="round" id="lang" data-label="language" aria-label="Dil"><b>TR</b></button>
  <button class="round" id="music" title="Musikiyi çal" aria-label="Musikiyi çal" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M9 5v13m11-15v13M9 9l11-2V3L9 5Z" fill="currentColor" stroke="currentColor" stroke-width="2"/><ellipse cx="6" cy="18" rx="4" ry="3"/><ellipse cx="17" cy="16" rx="4" ry="3"/></svg></button>
  <button class="round" id="sound" aria-label="Sesi kapat"><svg><use href="#snd"/></svg></button>
  <button class="round" id="fullscreen" data-label="fullscreen" aria-label="Tam ekran"><svg><use href="#full"/></svg></button>
+ <button class="round" id="optionsBtn" aria-haspopup="dialog"><svg viewBox="0 0 32 32"><path fill-rule="evenodd" d="M13 2h6l1 4 3 1 4-2 3 5-3 3v5l3 3-3 5-4-1-3 2-1 4h-6l-1-4-3-2-4 1-3-5 3-3v-5l-3-3 3-5 4 2 3-1ZM22 16a6 6 0 1 0-12 0 6 6 0 0 0 12 0"/></svg></button>
  <button class="round" id="pauseBtn" data-label="pause" aria-label="Mola ver" title="Mola ver"><svg><use href="#pause"/></svg></button>
  </nav>
 </header>
 <aside id="turn" hidden aria-live="polite"><svg viewBox="0 0 40 40"><path d="M8 34V23Q8 13 19 13H34M24 3L34 13 24 23" stroke="currentColor" stroke-width="5" fill="none" stroke-linejoin="round" stroke-linecap="round"/></svg><span></span><i></i></aside>
-<button id="spin" data-label="spin" aria-label="Dönerek hücum et (F)"><span>↻</span><b>F</b></button>
+<button id="slap" type="button" hidden><span><svg aria-hidden="true"><use href="#palmIcon"/></svg></span><strong id="slapTime"></strong><b>T</b></button>
+<button id="spin" data-label="spin" aria-label="Dönerek hücum et (F)"><span><svg viewBox="0 0 48 48"><path d="M43 15C37 0 10 4 8 23 1 24 4 8 17 4-4 11-2 42 33 27L24 29C7 28 18 7 34 14L27 20 45 18 44 4Z M5 33C11 48 38 44 40 25 47 24 44 40 31 44 52 37 50 6 15 21L24 19C41 20 30 41 14 34L21 28 3 30 4 44Z"/></svg></span><b>F</b></button>
 <main id="menu">
  <svg class="seal"><use href="#seal"/></svg>
- <h1><span data-title="Ottoman">Ottoman</span><span data-title="Run">Run</span></h1>
+ <h1><span data-title="Ottoman">Ottoman</span><span data-title="Run">Run<sup>®</sup></span></h1>
  <div class="name"><i></i>PALA RIZA<i></i></div>
  <div class="glass" id="select"><button id="prev" data-label="prev" aria-label="Önceki menzil">‹</button><div><small id="placeLabel">MENZİL 1 / 6</small><b id="placeName">Kapalıçarşı</b></div><button id="next" data-label="next" aria-label="Sonraki menzil">›</button></div>
  <button class="primary" id="start"><svg><use href="#play"/></svg><span data-text="start">Sefere Çık</span></button>
 </main>
+<div id="palace">
+ <button id="open-shop" aria-haspopup="dialog"></button>
+ <button id="open-career" aria-haspopup="dialog"></button>
+ <button id="open-sky" aria-haspopup="dialog"></button>
+</div>
+<dialog id="skyPanel" aria-labelledby="skyTitle">
+ <button id="skyClose" aria-label="Kapat">×</button>
+ <svg class="seal"><use href="#seal"/></svg>
+ <h2 id="skyTitle"></h2>
+ <div id="skyOptions"></div>
+</dialog>
 <footer>
  <div><kbd>←</kbd><kbd>→</kbd> <span data-text="keyLane">Yol değiştir</span></div>
  <div><kbd>↑</kbd> <span data-text="keyJump">Atla</span></div>
@@ -100,6 +142,7 @@ loading(0.03, english ? 'Downloading the game' : 'Oyun indiriliyor');
  <div class="panel">
  <svg class="seal"><use href="#seal"/></svg>
  <h2 id="title"></h2>
+ <div id="victory" hidden></div>
  <div class="stats"><div><span data-text="score">ŞAN</span><b id="finalScore"></b></div><div><span data-text="coins">AKÇE</span><b id="finalCoins"></b></div><div><span data-text="distance">MESAFE</span><b id="distance"></b></div></div>
  <p id="tip"></p>
  <button class="primary" id="again"><svg><use href="#retry"/></svg><span>Yeniden Sefere Çık</span></button>

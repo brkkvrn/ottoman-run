@@ -1,5 +1,6 @@
 import { T, box, cyl, ball, group, line, lathe, mesh, bake, ring } from './shapes.js';
 import { arc, TILE } from './route.js';
+import { fabric, panel } from './ornament.js';
 
 const gold = 0xffba44,
   cream = 0xffdf9b,
@@ -34,9 +35,10 @@ function jug(p, x, y, z, h) {
   ring(g, 0xb05328, 0.24, 0.68, 0, 0.16, 0.038);
 }
 export function bazaar(g, s) {
-  const f = group(g, 6.65 * s, 0, -6);
-  f.rotation.y = -s * 1.15;
-  box(f, wood, 0, -1, 0, 7, 2, 4.2);
+  // The counters sit on the road margin at |x|=3.22, outside the running lanes.
+  const f = group(g, 5.2 * s, 0, -6);
+  f.rotation.y = -s * Math.PI / 2;
+  box(f, wood, 0, -1.02, -0.32, 7, 2, 3.44);
   box(f, 0xc5835a, 0, 2, -1.48, 6, 4, 0.38);
   for (let x of [-2.86, 0, 2.86]) {
     cyl(f, wood, x, 1.95, 1.65, 0.075, 0.1, 4.15, 8);
@@ -93,6 +95,7 @@ function tower(g, x, z) {
     b.rotation.y = a;
     box(b, wood, 0, 7.7, 2.21, 0.6, 1.46, 0.15);
     box(b, 0xffb339, 0, 7.7, 2.3, 0.37, 1.24, 0.05);
+    panel(b, 15, 0, 7.7, 2.33, 0.35, 1.21);
     box(b, wood, 0, 11, 2.58, 0.16, 2.5, 0.19);
     box(b, cream, 0, 10.51, 2.6, 1.37, 0.16, 0.15);
   }
@@ -104,7 +107,7 @@ function tower(g, x, z) {
   box(f, red, 0.89, 17.15, 0, 1.8, 0.94, 0.07);
   ball(f, gold, 0, 17.95, 0, 0.17);
 }
-function boat(g, x, z, s) {
+export function boat(g, x, z, s) {
   const h = group(g, x, -2.77, z);
   h.rotation.y = s * 0.69;
   const hull = group(h);
@@ -124,20 +127,23 @@ function boat(g, x, z, s) {
   );
   cyl(hull, gold, 0, 1, 0, 1, 1, 0.096, 18);
   cyl(h, wood, 0, 4.35, 0, 0.075, 0.125, 8.7, 9);
-  // Curved sail panels stretched between the mast and the boom.
+  // One continuous cloth pattern, tapered by cropping the outer stripes.
+  // Shared edges and the apex get identical UVs on every panel.
+  const positions = [],
+    uv = [];
   for (let j = 0; j < 7; j++) {
-    const p = [];
-    function pt(u, v) {
-      return [0.15 + Math.sin(Math.PI * u) * 0.75 * (1 - v), 1.55 + 6.4 * v, -3.55 * u * (1 - v) - 0.13];
+    for (const u of [j / 7, (j + 1) / 7]) {
+      positions.push(0.15 + Math.sin(Math.PI * u) * 0.75, 1.55, -3.55 * u - 0.13);
+      uv.push(0.03 + 0.5 * u, 0.115);
     }
-    const a = j / 7,
-      b = (j + 1) / 7;
-    p.push(...pt(a, 0), ...pt(b, 0), ...pt(a, 1), ...pt(a, 1), ...pt(b, 0), ...pt(a, 0));
-    const geo = new T.BufferGeometry();
-    geo.setAttribute('position', new T.Float32BufferAttribute(p, 3));
-    geo.computeVertexNormals();
-    mesh(h, geo, j === 0 || j === 6 ? red : cream);
+    positions.push(0.15, 7.95, -0.13);
+    uv.push(0.03, 0.99);
   }
+  const geo = new T.BufferGeometry();
+  geo.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
+  geo.computeVertexNormals();
+  fabric(h, geo, 3);
   box(h, red, 0, 8.25, 0.88, 0.055, 0.72, 1.82);
   line(h, wood, 0.032, [
     [0, 8, 0],
@@ -146,10 +152,15 @@ function boat(g, x, z, s) {
   ]);
   for (let k = 0; k < 6; k++)
     box(h, 0xffdc9d, (k % 2 ? 1 : -1) * (1.5 + k * 0.19), 0.06, (k - 3) * 1.4, 0.075, 0.035, 1.25);
+  return h;
 }
-export function harbor(g, s, k) {
+export function harbor(g, s, k, floating) {
   if (k % 2 === 0) tower(g, -s * 16, -6);
-  boat(g, s * (10 + k * 0.7), -5, s);
+  const vessel = boat(floating || g, s * (10 + k * 0.7), -5, s);
+  if (floating) {
+    vessel.name = 'Sailboat';
+    bake(vessel);
+  }
   for (let i = 0; i < 4; i++) {
     const z = -1 - i * 3;
     cyl(g, wood, s * 4.7, -1, z, 0.19, 0.24, 3.9, 9);
@@ -166,33 +177,16 @@ export function pavement(parent, material, bend) {
   geo.computeVertexNormals();
   mesh(parent, geo, material).name = 'Pavement';
 }
-export function corner(bend, material, lantern) {
-  const root = new T.Group(),
-    g = group(root),
-    dir = Math.sign(bend);
-  pavement(root, material, bend);
+export function turnSigns(root, bend) {
+  const g = group(root), dir = Math.sign(bend);
   function mount(d, x) {
-    const p = arc(d, bend, x),
-      part = group(g, p.x, 0, p.z);
+    const p = arc(d, bend, x);
+    const part = group(g, p.x, 0, p.z);
     part.rotation.y = -p.yaw;
     return part;
   }
-  for (const s of [-1, 1]) {
-    for (let j = 0; j < 32; j++) {
-      const d = (j * TILE) / 32,
-        x = 4.19 * s,
-        a = arc(d, bend, x),
-        b = arc(d + TILE / 32, bend, x);
-      const len = Math.hypot(a.x - b.x, a.z - b.z) + 0.045;
-      const u = mount(d + TILE / 64, x);
-      box(u, 0xa77562, 0, -1.14, 0, 0.58, 3.96, len);
-      box(u, 0xf2ba84, 0, 0.88, 0, 0.69, 0.15, len);
-      if (j % 4 < 2) box(u, 0xc98b61, 0, 1.08, 0, 0.57, 0.28, len);
-    }
-    for (const d of [1, 10]) lantern(mount(d, 4.15 * s), 0, 2.9, 0);
-  }
   for (const d of [3, 6.1, 9.2]) {
-    const u = mount(d, -dir * 4.14);
+    const u = mount(d, -dir * 3.33);
     u.rotation.y += dir * 1.08;
     cyl(u, wood, 0, 1.88, 0, 0.09, 0.14, 1.98);
     box(u, gold, 0, 2.51, 0, 1.56, 1.72, 0.16);
@@ -201,10 +195,5 @@ export function corner(bend, material, lantern) {
       box(u, 0xffe596, 0, 2.51 + k * 0.28, 0.16, 0.91, 0.27, 0.1).rotation.z = -k * dir * 0.73;
     ball(u, gold, 0, 3.51, 0, 0.12, 0.18, 0.12, 9);
   }
-  const p = arc(7, bend, -dir * 19);
-  tower(g, p.x, p.z);
-  const q = arc(2, bend, -dir * 11);
-  boat(g, q.x, q.z, dir);
   bake(g);
-  return root;
 }

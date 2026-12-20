@@ -1,28 +1,28 @@
-import { chromium } from 'playwright-core';
+import { launchGraphics } from './graphics.mjs';
 import { pathToFileURL } from 'node:url';
 import { mkdirSync } from 'node:fs';
 import assert from 'node:assert/strict';
 mkdirSync('.checks', { recursive: true });
-const browser = await chromium.launch({
-  executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe',
-  headless: true,
-  args: [
-    '--enable-unsafe-swiftshader',
-    '--use-angle=swiftshader',
-    '--disable-background-timer-throttling',
-  ],
-});
+const browser = await launchGraphics(['--disable-background-timer-throttling']);
 try {
   const p = await browser.newPage({ viewport: { width: 1280, height: 720 }, hasTouch: false });
   const errors = [];
   await p.addInitScript(() => {
+    Date.now = () => 2;
     // The checks read Turkish text.
     localStorage.setItem('ottoman:lang', 'tr');
     window.dialogue = [];
     const play = AudioBufferSourceNode.prototype.start;
     AudioBufferSourceNode.prototype.start = function (at, ...rest) {
-      // Skip the district ambience loop: only one-shot lines count.
-      if (this.buffer.duration > 1 && !this.loop) window.dialogue.push({ at, duration: this.buffer.duration });
+      // Workshop sounds can be much longer than dialogue. Only speech
+      // sources carry a line name. Check the impact sound separately.
+      if (this.lineName && !this.lineName.startsWith('menu')) {
+        window.dialogue.push({ name: this.lineName, at, duration: this.buffer.duration });
+        if (this.lineName === 'fall')
+          this.addEventListener('ended', () => {
+            window.fallFinished = true;
+          });
+      } else if (!this.loop && Math.abs(this.buffer.duration - 1.15) < 0.01) window.strike = true;
       return play.call(this, at, ...rest);
     };
   });
@@ -35,7 +35,7 @@ try {
   });
   // The menu takes input once the loading screen has prepared everything.
   const loaded = () => p.waitForSelector('#loader', { state: 'detached', timeout: 120000 });
-  await p.goto(pathToFileURL('index.html').href);
+  await p.goto(pathToFileURL('index.html').href + '?test=0');
   await p.evaluate(() => document.fonts.ready);
   await loaded();
   const shot = async (name) => {
@@ -47,8 +47,23 @@ try {
   if (!process.argv.includes('--home')) {
     await p.click('#next');
     // A fresh player has only Kapalıçarşı open.
-    await p.waitForFunction(() => document.querySelector('#placeName').textContent === '🔒 Haliç Tersanesi');
+    await p.waitForFunction(
+      () => document.querySelector('#placeName').textContent === '🔒 Haliç Tersanesi',
+    );
     assert(await p.locator('#start').isDisabled());
+    for (const [width, height] of [
+      [844, 390],
+      [667, 375],
+    ]) {
+      await p.setViewportSize({ width, height });
+      const hint = p.locator('#placeLabel');
+      assert.match(await hint.innerText(), /800 M/);
+      const rect = await hint.boundingBox();
+      assert(rect && rect.y >= 0 && rect.y + rect.height <= height);
+      const button = await p.locator('#start').boundingBox();
+      assert(button && button.y + button.height <= height);
+    }
+    await p.setViewportSize({ width: 1280, height: 720 });
     // The menu plays Palace Courtyard; the fanfare waits for the run.
     await p.waitForFunction(() => document.querySelector('#lobby').currentTime > 0.1);
     assert(await p.locator('#fanfare').evaluate((a) => a.paused));
@@ -65,7 +80,10 @@ try {
       return !a.paused && a.volume === 1 && a.currentTime > t + 3;
     }, before);
     const lines = await p.evaluate(() => window.dialogue);
-    assert.equal(lines.length, 2);
+    assert.deepEqual(
+      lines.map((l) => l.name),
+      ['first', 'second'],
+    );
     assert(Math.abs(lines[0].duration - 1.2) < 0.13);
     assert(Math.abs(lines[1].duration - 2.08) < 0.13);
     assert(Math.abs(lines[1].at - lines[0].at - lines[0].duration) < 0.001);
@@ -76,12 +94,17 @@ try {
     await p.click('#again');
     await p.waitForSelector('[data-mode=end]', { timeout: 60000 });
     await shot('end');
+    // Retrying during the fall line deliberately suppresses the next shout.
+    await p.waitForFunction(() => window.fallFinished);
+    await p.waitForTimeout(1250);
     await p.click('#again');
     await p.waitForSelector('[data-mode=play]');
     await p.keyboard.press('ArrowRight');
     await p.waitForFunction(() => Number(document.querySelector('#score').textContent) > 8);
     await p.keyboard.press('f');
     await shot('lane');
+    // Wait for contact even if the screenshot was captured before the hit.
+    await p.waitForFunction(() => window.strike);
     await p.click('#pauseBtn');
     await p.click('#back');
     await p.waitForFunction(() => {
@@ -90,15 +113,17 @@ try {
     });
     const afterSpin = await p.evaluate(() => window.dialogue);
     console.log('Voice lines', afterSpin.map((l) => l.duration.toFixed(2)).join(' '));
-    // After the opening: “Eyvah yandık!” at the crash, “Hobaaa!” for the
-    // attack and one “Çekilin yoldan deyyuslar!” once the raider flies.
-    // Passing the first run's score may add “Osmanlı durmaz!” (2.80 s) too.
-    const rest = afterSpin.slice(2).map((l) => Math.round(l.duration * 100) / 100);
-    // The synthesised strike (1.15 s) and smash (1.40 s) are effects, not lines.
-    assert.deepEqual(rest.filter((d) => ![2.8, 1.15, 1.4].includes(d)), [2.32, 1.92, 2.32]);
-    // The curse waits until “Hobaaa!” has finished.
-    const hobaa = afterSpin.find((l) => Math.abs(l.duration - 1.92) < 0.01);
-    assert(Math.abs(afterSpin.at(-1).at - hobaa.at - 1.92) < 0.01);
+    // As in the course test, the shout wins over the simultaneous kill.
+    // A line must never be queued for later or interrupt another voice.
+    const gameplay = afterSpin.slice(2).filter((l) => l.name !== 'record');
+    assert.deepEqual(
+      gameplay.map((l) => l.name),
+      ['fall', 'spin'],
+    );
+    assert(Math.abs(gameplay[1].duration - 1.92) < 0.01);
+    for (let i = 1; i < afterSpin.length; i++) {
+      assert(afterSpin[i].at >= afterSpin[i - 1].at + afterSpin[i - 1].duration - 0.001);
+    }
   }
   const cdp = await p.context().newCDPSession(p);
   await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true });

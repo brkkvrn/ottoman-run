@@ -1,30 +1,36 @@
-import { chromium } from 'playwright-core';
+import { launchGraphics } from './graphics.mjs';
 import { pathToFileURL } from 'node:url';
 import { mkdirSync } from 'node:fs';
 import assert from 'node:assert/strict';
 mkdirSync('.checks', { recursive: true });
-const browser = await chromium.launch({
-  executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe',
-  headless: true,
-  args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader'],
-});
+const browser = await launchGraphics();
 try {
   const p = await browser.newPage({ viewport: { width: 1040, height: 650 } });
   await p.addInitScript(() => {
     // The checks read Turkish text.
     localStorage.setItem('ottoman:lang', 'tr');
     // Every district open, so the runs can start anywhere.
-    localStorage.setItem('ottoman:open', '6');
+    localStorage.setItem('ottoman:open', '10');
     localStorage.setItem('ottoman:place', '0');
     Date.now = () => 2;
     window.sounds = [];
+    window.spinLinesEnded = 0;
     const start = AudioBufferSourceNode.prototype.start;
     AudioBufferSourceNode.prototype.start = function (...args) {
       // Footsteps and davul strokes (0.6 s or less) and the looping district
       // ambience run all the time; record the lines and effects only.
-      if (!(this.loop && this.buffer.duration > 5) && this.buffer.duration > 0.6) window.sounds.push(Math.round(this.buffer.duration * 1000));
+      if (this.buffer.duration < 5 && this.buffer.duration > 0.6)
+        window.sounds.push(Math.round(this.buffer.duration * 1000));
       if (Math.round(this.buffer.duration * 1000) === 1920 && this.loop)
         throw Error('Spin shout must not loop');
+      if (Math.round(this.buffer.duration * 1000) === 1920)
+        this.addEventListener(
+          'ended',
+          () => {
+            window.spinLinesEnded++;
+          },
+          { once: true },
+        );
       return start.apply(this, args);
     };
     let next, t;
@@ -70,6 +76,8 @@ try {
   assert.equal(await p.locator('#score').textContent(), '0');
   await p.keyboard.press('ArrowRight');
   await advance(1350);
+  // Let the opening finish on the real audio clock before the first shout.
+  await p.waitForTimeout(4300);
   await p.keyboard.down('f');
   await advance(170);
   await shot('spin');
@@ -84,7 +92,7 @@ try {
   await p.keyboard.press('ArrowLeft');
   await advance(435);
   assert(await p.locator('#spin.active').isVisible());
-  assert.deepEqual(await p.evaluate(() => window.sounds.slice(2)), [670, 1920, 1150, 2320]);
+  assert.deepEqual(await p.evaluate(() => window.sounds.slice(2)), [670, 1920, 1150]);
   await p.keyboard.up('f');
   await advance(370);
   assert(!(await p.locator('#spin.active').isVisible()));
@@ -95,8 +103,12 @@ try {
   await p.keyboard.press('s');
   await advance(386);
   await shot('slide');
-  assert.equal(await p.evaluate(() => window.sounds.filter(ms => ms === 2320).length), 1);
+  assert.equal(await p.evaluate(() => window.sounds.filter((ms) => ms === 2320).length), 0);
   await advance(1350);
+  // Reactions during a line are dropped, not postponed. The same line
+  // cannot be queued a second time while it is still playing.
+  await p.waitForFunction(() => window.spinLinesEnded === 1, null, { polling: 80, timeout: 15000 });
+  await p.waitForTimeout(1300);
   await p.keyboard.press('f');
   await advance(400);
   await shot('smash');
@@ -138,6 +150,8 @@ try {
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     assert.equal(await p.locator('#fanfare').evaluate((a) => a.paused), muted);
   }
+  await p.waitForFunction(() => window.spinLinesEnded === 2, null, { polling: 80, timeout: 15000 });
+  await p.waitForTimeout(1300);
   const btn = await p.locator('#spin').boundingBox();
   await cdp.send('Input.dispatchTouchEvent', {
     type: 'touchStart',
@@ -147,7 +161,7 @@ try {
   await shot('mobile-spin');
   await advance(610);
   assert(await p.locator('#spin.active').isVisible());
-  assert.equal(await p.evaluate(() => window.sounds.filter(ms => ms === 1920).length), 3);
+  assert.equal(await p.evaluate(() => window.sounds.filter((ms) => ms === 1920).length), 3);
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   await advance(240);
   assert(!(await p.locator('#spin.active').isVisible()));
@@ -166,7 +180,12 @@ try {
   await advance(1860);
   assert.equal(await p.locator('body').getAttribute('data-mode'), 'play');
   await shot('mobile-left');
-  assert.equal(await p.evaluate(() => window.sounds.filter(ms => ms === 2320).length), 1);
+  const turnBox = await p.locator('#turn').boundingBox();
+  const dockBox = await p.locator('#powerDock').boundingBox();
+  const scoreBox = await p.locator('#hud').boundingBox();
+  assert(turnBox.y >= scoreBox.y + scoreBox.height, 'Turn overlaps the score');
+  assert(turnBox.y + turnBox.height <= dockBox.y, 'Turn overlaps the rage meter');
+  assert.equal(await p.evaluate(() => window.sounds.filter((ms) => ms === 2320).length), 0);
   assert.equal(await p.locator('#turn').getAttribute('data-dir'), '-1');
   assert.equal(await p.locator('#turn').isVisible(), true);
   for (const [type, touchPoints] of [
@@ -191,9 +210,13 @@ try {
   await p.click('#back');
   await p.click('#next');
   // The district changes behind a short fade.
-  await p.waitForFunction(() => document.querySelector('#placeName').textContent === 'Haliç Tersanesi', null, {
-    polling: 50,
-  });
+  await p.waitForFunction(
+    () => document.querySelector('#placeName').textContent === 'Haliç Tersanesi',
+    null,
+    {
+      polling: 50,
+    },
+  );
   await p.click('#start');
   await advance(1550);
   await shot('mobile-opening');

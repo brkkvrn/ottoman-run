@@ -4,16 +4,19 @@ import * as T from 'three';
 // upward at the toes. Each section is perpendicular to the bend, including the sole.
 const sections = [
   // forward, half-width, bottom, thickness, angle
-  [-73, 0.1, 5, 57, 0],
-  [-72, 14, 4, 58, 0],
-  [-69, 26, 3, 61, 0],
-  [-60, 44, 1, 69, 0],
-  [-44, 53, 0, 77, 0],
-  [-24, 56, 0, 77, 0],
-  [0, 55, 0, 76, 0],
-  [28, 56, 1, 80, 0],
-  [51, 61, 1, 82, 0],
-  [78, 68, 0, 74, 0],
+  [-73, 10, 6, 51, 0],
+  [-70, 23, 3, 57, 0],
+  [-65, 34, 2, 61, 0],
+  [-57, 44, 1, 65, 0],
+  [-44, 51, 0, 68, 0],
+  [-24, 54, 0, 68, 0],
+  [-5, 54, 0, 67, 0],
+  [6, 54, 4, 63, 0],
+  [25, 55, 5, 65, 0],
+  [40, 58, 3, 71, 0],
+  [51, 61, 1, 77, 0],
+  [65, 65, 0, 77, 0],
+  [78, 68, 0, 73, 0],
   [100, 72, 0, 63, 0],
   [121, 70, 0, 55, 0],
   [140, 65, 1, 48, 0.04],
@@ -38,7 +41,10 @@ const gold = 0xedac39,
 const profile = [
   // width, height, colour around the cross section from sole to instep
   [0, 0, sole],
-  [0.72, 0, sole],
+  [0.32, 0, 0x38191a],
+  [0.66, 0, 0x401d1c],
+  [0.75, 0, 0x502625],
+  [0.8, 0, 0x271017],
   [0.89, 0.013, sole],
   [0.966, 0.043, heel],
   [0.98, 0.093, heel],
@@ -77,10 +83,18 @@ export function slippers({ verts, indices, uv, joints, weights, point, feet }) {
       );
       verts.push(...p.toArray());
       uv.push(0, 0);
-      const w = T.MathUtils.smoothstep(z, 78, 137);
+      // Align the flex line with the toe joint in skeleton space. This
+      // keeps both edges of the angled sole planted as the heel rises.
+      const forward = z * Math.cos(yaw) - x * Math.sin(yaw);
+      const w = T.MathUtils.smoothstep(forward, 78, 137);
       weights.push(1 - w, w, 0, 0);
       joints.push(foot, toe, 0, 0);
-      colors.push(...new T.Color(tint).toArray());
+      const color = new T.Color(tint);
+      if (tint === garnet || tint === edge || tint === wine) {
+        const fold = Math.sin(0.19 * z + 0.06 * x + 0.13 * y);
+        color.multiplyScalar(1 + 0.069 * fold + 0.028 * Math.sin(0.41 * z - 0.24 * x));
+      }
+      colors.push(...color.toArray());
     }
     function sweep(rows, profile, fn, reverse = false) {
       base = verts.length / 3;
@@ -97,20 +111,41 @@ export function slippers({ verts, indices, uv, joints, weights, point, feet }) {
       );
     }
     sweep(sections, loop, ([z, width, bottom, height, angle], [x, h, color], j) => {
-      if (j >= 18) color = j === 18 ? shade : j === 19 ? gold : shine;
-      vertex(x * width, bottom + h * height * Math.cos(angle), z - h * height * Math.sin(angle), color);
+      const tip = sections.length - 1 - j;
+      if (tip <= 3) color = tip === 3 ? shade : tip === 2 ? gold : shine;
+      vertex(
+        x * width,
+        bottom + h * height * Math.cos(angle),
+        z - h * height * Math.sin(angle),
+        color,
+      );
     });
-    // Close both end sections, including the hidden underside.
-    for (let j of [0, sections.length - 1])
-      for (let i = 1; i < loop.length - 1; i++) {
-        const b = base + j * loop.length;
-        indices.push(...(j ? [b, b + i, b + i + 1] : [b, b + i + 1, b + i]));
+    // Bridge the heel and toe in horizontal strips so the welt and gold
+    // piping keep their thickness and colour all the way round the shoe.
+    for (const j of [0, sections.length - 1]) {
+      const start = base + j * loop.length;
+      const end = profile.length - 1;
+      const first = profile.findIndex(([, h]) => h > 0);
+      const connect = (a, b, c) => {
+        const at = (i) => start + ((i + loop.length) % loop.length);
+        indices.push(at(a), at(j ? b : c), at(j ? c : b));
+      };
+      for (let i = 0; i < first - 1; i++) {
+        connect(i, i + 1, first);
+        connect(-i, -first, -i - 1);
       }
+      connect(0, first, -first);
+      for (let i = first; i < end; i++) {
+        connect(i, i + 1, -i);
+        if (i + 1 < end) connect(-i, i + 1, -i - 1);
+      }
+    }
     // A rolled leather collar with raised gold piping around the ankle.
     const circle = Array.from({ length: 44 }, (_, i) => (i * Math.PI) / 22);
     const cuff = [
-      [1.08, -23, wine],
-      [1.09, -15, garnet],
+      [0.94, -43, wine],
+      [1.13, -28, garnet],
+      [1.1, -15, garnet],
       [1.08, -10, wine],
       [1.09, -9, shade],
       [1.105, -6, gold],
@@ -119,26 +154,50 @@ export function slippers({ verts, indices, uv, joints, weights, point, feet }) {
       [1.02, 0, shine],
       [0.97, -1, shade],
       [0.94, -3, wine],
-      [0.87, -19, wine],
+      [0.79, -24, wine],
     ];
     sweep(cuff, circle, ([r, dy, c], a) => {
       const front = Math.max(0, Math.cos(a));
       vertex(
-        44 * r * Math.sin(a),
-        86 + dy + 14 * front ** 5 + 4 * Math.cos(2 * a),
-        53 * r * Math.cos(a) + 3,
+        41 * r * Math.sin(a),
+        76 + dy + 15 * front ** 5 + 5 * Math.cos(2 * a),
+        47 * r * Math.cos(a) + 2,
         c,
       );
     });
-    // Small embossed tulip. Follow the instep rather than projecting the
-    // side-view illustration across the top of the foot.
+    // Short saddle stitches on the leather immediately above the welt.
+    for (const side of [-1, 1]) {
+      for (let i = 5; i <= 15; i++) {
+        const lo = sections[i],
+          hi = sections[i + 1];
+        const k = verts.length / 3;
+        for (const f of [0.24, 0.7]) {
+          const [z, width, bottom, height, angle] = lo.map((v, j) => T.MathUtils.lerp(v, hi[j], f));
+          for (const h of [0.296, 0.315]) {
+            vertex(
+              side * width * 1.004,
+              bottom + height * h * Math.cos(angle),
+              z - height * h * Math.sin(angle),
+              0xba6941,
+            );
+          }
+        }
+        indices.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
+      }
+    }
+    // Embossed tulip following the instep.
     function heightAt(x, z) {
       const k = sections.findIndex((row) => row[0] >= z);
       const [a, w, start, h] = sections[k - 1],
         [b, v, end, d] = sections[k];
       const f = (z - a) / (b - a);
       const width = T.MathUtils.lerp(w, v, f);
-      return T.MathUtils.lerp(start + h, end + d, f) - (Math.abs(x) / width) * 3.6;
+      const t = Math.abs(x) / width;
+      const kTop = profile.findIndex(([p], i) => i > profile.length - 5 && p <= t);
+      const [p0, h0] = profile[kTop - 1],
+        [p1, h1] = profile[kTop];
+      const surface = T.MathUtils.lerp(h0, h1, (t - p0) / (p1 - p0));
+      return T.MathUtils.lerp(start + h * surface, end + d * surface, f);
     }
     function inlay(rows) {
       const start = verts.length / 3;

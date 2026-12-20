@@ -1,12 +1,8 @@
 import { build } from 'esbuild';
-import { chromium } from 'playwright-core';
+import { launchGraphics } from './graphics.mjs';
 import { readFileSync, mkdirSync } from 'node:fs';
 mkdirSync('.checks', { recursive: true });
-const browser = await chromium.launch({
-  executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe',
-  headless: true,
-  args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader'],
-});
+const browser = await launchGraphics();
 try {
   const p = await browser.newPage({ viewport: { width: 620, height: 1000 } });
   // Render the production viewer at fixed times with a reproducible camera.

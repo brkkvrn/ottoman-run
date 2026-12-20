@@ -1,0 +1,11 @@
+import foe0 from '../model/rigged/0.glb';
+import foe1 from '../model/rigged/1.glb';
+import foe2 from '../model/rigged/2.glb';
+import foe3 from '../model/rigged/3.glb';
+import foe4 from '../model/rigged/4.glb';
+import foe5 from '../model/rigged/5.glb';
+import foe6 from '../model/rigged/6.glb';
+import foe7 from '../model/rigged/7.glb';
+import foe8 from '../model/rigged/8.glb';
+import foe9 from '../model/rigged/9.glb';
+export const roster = [foe0, foe1, foe2, foe3, foe4, foe5, foe6, foe7, foe8, foe9];

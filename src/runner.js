@@ -1,6 +1,7 @@
 // Distances in metres, times in seconds. No DOM or renderer dependencies.
 import { Route, TILE } from './route.js';
-import { buildLeg, action, breakable, pickup, laneAt, speedAt } from './journey.js';
+import { Powers, SLAP } from './powers.js';
+import { buildLeg, action, breakable, pickup, laneAt, speedAt, GAP_HALF, contactAt } from './journey.js';
 export { MAX_SPEED } from './journey.js';
 export const LANE = 2.2,
   STEP = 1 / 120,
@@ -12,8 +13,9 @@ export const mix = (a, b, t) => a + (b - a) * t;
 export const randomStream = (seed) => () =>
   (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
 export class Runner {
-  constructor(onEvent = () => {}) {
+  constructor(onEvent = () => {}, expedition = null) {
     this.emit = onEvent;
+    this.expedition = expedition;
     this.reset();
   }
   reset(seed = Date.now(), startDistrict = this.startDistrict ?? 0) {
@@ -27,10 +29,11 @@ export class Runner {
     this.spinHeld = false;
     this.recover = 0;
     this.defeated = 0;
+    this.powers = new Powers(randomStream(seed ^ 0xd4ca));
     this.smashed = 0;
     this.falling = false;
     this.rnd = randomStream(seed);
-    this.route = new Route(randomStream(seed ^ 0x53f1));
+    this.route = new Route(randomStream(seed ^ 0x53f1), startDistrict);
     this.turnsMade = 0;
     this.distance = 0;
     this.coins = 0;
@@ -42,20 +45,40 @@ export class Runner {
     this.vy = 0;
     this.slide = 0;
     this.dead = false;
+    this.completed = false;
+    this.finishAt = this.expedition?.finishAt ?? Infinity;
     this.objects = [];
     this.next = 0;
     this.row = 0;
+    this.sequences = [];
+    this.lastSequence = null;
     this.speed = 8;
     this.nextCallKmh = 30;
     this.time = 0;
     this.jumpBuffer = 0;
+    this.branchHeight = 0;
+    this.reachBonus = 0;
+    this.expedition?.reset(this);
     this.populate();
   }
   get metres() {
     return Math.floor(this.falling ? this.dropStart : this.distance);
   }
+  get coinPoints() {
+    return this.coins * 25;
+  }
+  get defeatPoints() {
+    return this.defeated * 100;
+  }
+  get breakPoints() {
+    return this.smashed * 50;
+  }
+  get tally() {
+    return [this.metres, this.coinPoints, this.defeatPoints, this.breakPoints, this.powers.bonus];
+  }
   get score() {
-    return this.metres + this.coins * 25 + this.defeated * 100 + this.smashed * 50;
+    // Read on every tick. Only allocate the line items on the results screen.
+    return this.metres + this.coinPoints + this.defeatPoints + this.breakPoints + this.powers.bonus;
   }
   get turn() {
     return this.route.turns.find(
@@ -108,11 +131,16 @@ export class Runner {
   }
   populate() {
     // Schedule each straight once. The next two bends are known before it enters view.
-    while (this.next < this.distance + 104) {
+    while (this.next < Math.min(this.finishAt, this.distance + Math.max(86, this.speed * 2 + TILE))) {
       const end = this.route.turns.find((t) => t.at > this.next);
       if (!end) break;
-      buildLeg(this, end.id, this.next, end.at);
+      if (!this.expedition?.build(this, end.id, this.next, end.at))
+        buildLeg(this, end.id, this.next, end.at);
       this.next = end.at + TILE;
+      if (this.next >= this.finishAt - 12) {
+        this.objects = this.objects.filter((o) => o.at < this.finishAt - 12);
+        this.next = this.finishAt;
+      }
     }
   }
   holdSpin(pressed) {
@@ -123,13 +151,16 @@ export class Runner {
     } else if (this.spin > 0) {
       // Finish facing forward. Even a tap has time for the two initial turns.
       const period = SPIN / 2;
-      const finish = Math.max(SPIN, Math.ceil((this.spinAge + 0.105) / period) * period);
+      const finish = Math.max(this.spinLength, Math.ceil((this.spinAge + 0.105) / period) * period);
       this.spin = finish - this.spinAge;
       this.recover = this.spin + RECOVER - SPIN;
     }
   }
   input(cmd) {
-    if (this.dead) return;
+    if (this.dead || this.completed) return;
+    if (this.powers.charge) return;
+    if (cmd === 'slap') return this.powers.windUp(this);
+    if (this.expedition?.input(this, cmd)) return;
     if (cmd === 'left' || cmd === 'right') {
       const t = this.turn,
         dir = cmd === 'left' ? -1 : 1;
@@ -156,11 +187,28 @@ export class Runner {
     }
     if (cmd === 'spin' && this.recover <= 0 && !this.spin) {
       this.slide = 0;
-      this.spin = SPIN;
+      this.spinLength = SPIN + (this.powers.buff.duration * SPIN) / 2;
+      this.spin = this.spinLength;
       this.spinAge = 0;
       this.struckRow = null;
-      this.recover = RECOVER;
+      this.recover = RECOVER + this.spinLength - SPIN;
       this.emit('spin');
+    }
+  }
+  destroy(o, powered = false) {
+    if (o.taken || o.launched !== undefined) return;
+    o.powered = powered;
+    if (action(o.kind) === 'spin') {
+      o.launched = o.slapAt ?? this.time;
+      o.dir = o.lane || 1;
+      this.defeated++;
+      this.powers.kill(this);
+      this.emit('strike', o);
+    } else {
+      o.taken = true;
+      this.smashed++;
+      if (this.powers.timers.march) this.powers.bonus += 50;
+      this.emit('smash', o);
     }
   }
   tryJump() {
@@ -174,11 +222,12 @@ export class Runner {
   // Split a step when the runner covers more than 40 cm in it, so contact
   // checks never skip over an obstacle or a coin at very high speed.
   step(dt) {
+    if (this.powers.charge) return this.powers.advanceCharge(this, dt);
     const n = Math.max(1, Math.ceil((this.speed * dt) / 0.4));
     for (let i = 0; i < n && !this.dead; i++) this.tick(dt / n);
   }
   tick(dt) {
-    if (this.dead) return;
+    if (this.dead || this.completed) return;
     this.time += dt;
     this.grace = Math.max(0, this.grace - dt);
     if (this.spin > 0) {
@@ -194,8 +243,16 @@ export class Runner {
       this.nextCallKmh += 10;
     }
     const previous = this.distance;
-    this.distance += dt * this.speed;
+    const powers = this.powers;
+    this.distance = Math.min(this.finishAt, this.distance + dt * this.speed);
+    if (powers.timers.march) powers.bonus += Math.floor(this.distance) - Math.floor(previous);
+    if (this.distance >= this.finishAt) {
+      this.completed = true;
+      this.emit('finish');
+      return;
+    }
     this.route.extend(this.distance);
+    powers.step(this, dt);
     const turn = this.turn;
     if (turn && previous < turn.at && this.distance >= turn.at) this.turnsMade++;
     this.steer(dt);
@@ -210,10 +267,28 @@ export class Runner {
       this.y = 0;
     }
     this.populate();
+    this.expedition?.step(this, dt);
+    if (this.dead) return;
     for (const o of this.objects) {
-      const dz = Math.abs(o.at - this.distance),
+      const at = contactAt(o, this.time);
+      const dz = Math.abs(at - this.distance),
         dx = o.wide ? 0 : Math.abs(this.x - laneAt(o, this.distance) * LANE);
       if (o.launched !== undefined || o.taken) continue;
+      if (powers.timers.giant && dz < 2.25 && !pickup(o) && o.kind !== 'gap') {
+        this.destroy(o, true);
+        continue;
+      }
+      if (
+        o.kind === 'coin' &&
+        powers.magnet &&
+        o.at >= this.distance - 1 &&
+        o.at - this.distance < Math.max(1.3, 0.11 * this.speed)
+      ) {
+        o.taken = true;
+        this.coins += powers.timers.march ? 2 : 1;
+        this.emit('coin', { ...o, lane: this.x / LANE, height: 1, at: this.distance });
+        continue;
+      }
       // Use the actual body position while crossing a lane marker. The
       // destination lane may still be two lanes away on a rapid double tap.
       if (
@@ -221,25 +296,16 @@ export class Runner {
         this.struckRow !== o.at &&
         !o.wide &&
         dx < LANE / 2 &&
-        dz < 1.88 &&
-        o.at >= this.distance &&
+        dz < 1.88 + powers.buff.reach * 0.25 + this.reachBonus &&
+        at >= this.distance &&
         this.y < 1.25 &&
-        (o.kind === 'raider' || breakable(o.kind))
+        (action(o.kind) === 'spin' || breakable(o.kind))
       ) {
         this.struckRow = o.at;
-        if (o.kind === 'raider') {
-          o.launched = this.time;
-          o.dir = o.lane || 1;
-          this.defeated++;
-          this.emit('strike', o);
-        } else {
-          o.taken = true;
-          this.smashed++;
-          this.emit('smash', o);
-        }
+        this.destroy(o);
         continue;
       }
-      if (dz > 1.35 || dx > 1.24) continue;
+      if (dz > GAP_HALF || dx > 1.24) continue;
       if (pickup(o)) {
         if (
           dx < 0.96 &&
@@ -248,7 +314,12 @@ export class Runner {
           o.height <= this.y + (this.slide > 0 ? 1.12 : 2.35)
         ) {
           o.taken = true;
-          if (o.kind === 'seal') {
+          if (o.kind === 'palm') {
+            if (powers.hasSlap && powers.palms < SLAP.needed) {
+              powers.palms++;
+              this.emit('palm', o);
+            }
+          } else if (o.kind === 'seal') {
             this.seals++;
             if (this.seals === 3) {
               this.shield = true;
@@ -256,13 +327,13 @@ export class Runner {
             }
             this.emit('seal', o);
           } else {
-            this.coins++;
+            this.coins += powers.timers.march ? 2 : 1;
             this.emit('coin', o);
           }
         }
       } else if (
         dx < (action(o.kind) === 'dodge' ? 1.08 : 1.19) &&
-        dz < (o.kind === 'gap' ? 1.32 : action(o.kind) === 'slide' ? 0.76 : 0.93)
+        dz < (o.kind === 'gap' ? GAP_HALF : action(o.kind) === 'slide' ? 0.76 : 0.93)
       ) {
         if (
           this.grace > 0 ||
@@ -270,8 +341,16 @@ export class Runner {
           (action(o.kind) === 'slide' && this.slide > 0 && this.y < 0.16)
         )
           continue;
-        if (this.shield) {
-          this.shield = false;
+        if (powers.timers.giant || powers.timers.horse) {
+          if (o.kind === 'gap' && this.y < 0.05) {
+            this.vy = 6;
+            this.y = 0.14;
+          } else if (o.kind !== 'gap') this.destroy(o, true);
+          continue;
+        }
+        if (this.shield || powers.lives > 0) {
+          if (this.shield) this.shield = false;
+          else powers.lives--;
           this.grace = 0.65;
           if (o.kind === 'gap') {
             this.vy = 6;
@@ -291,8 +370,8 @@ export class Runner {
         break;
       }
     }
-    if (this.objects[0]?.at < this.distance - 10)
-      this.objects = this.objects.filter((o) => o.at > this.distance - 10);
+    if (this.objects[0]?.at < this.distance - 24)
+      this.objects = this.objects.filter((o) => o.at > this.distance - 24);
   }
   fall(t) {
     // Progress towards the middle of the break while gravity pulls the body down.

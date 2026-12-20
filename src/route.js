@@ -1,3 +1,4 @@
+import { speedAt } from './journey.js';
 // Metres along the bridge. A positive angle turns clockwise towards +X.
 export const TILE = 12;
 const bends = new Map();
@@ -43,29 +44,70 @@ function from(base, p) {
   return { x: base.x + c * p.x - s * p.z, z: base.z + s * p.x + c * p.z, yaw: base.yaw + p.yaw };
 }
 export class Route {
-  constructor(random) {
+  constructor(random, zone = 0) {
     this.random = random;
+    this.zone = zone;
     this.turns = [];
     this.extend(0);
   }
-  extend(d) {
+  // Keep the existing approach unless a bend interrupts the practice duel.
+  reserveStraights(d, count) {
+    let start = d;
+    for (let i = 0; i < count; i++) {
+      const earliest = Math.ceil((start + 4.6 * speedAt(start)) / TILE) * TILE;
+      const next = this.turns.findIndex((t) => t.at + TILE > start);
+      if (next < 0) break; // Later, non-intro straights already scale with speed.
+      if (this.turns[next].at < earliest) {
+        this.turns.length = next;
+        this.extend(d, earliest);
+      }
+      start = this.turns[next].at + TILE;
+    }
+  }
+  extend(d, earliest = 0) {
     while (this.turns.length > 1 && this.turns[1].at < d - 48) this.turns.shift();
-    while (!this.turns.length || this.turns.at(-1).at < d + 174) {
+    while (!this.turns.length || this.turns.at(-1).at < d + Math.max(174, 2.1 * speedAt(d) + TILE)) {
       const prev = this.turns.at(-1),
         id = prev ? prev.id + 1 : 0;
-      const at = prev
-        ? prev.at + TILE * ((id < 4 ? 5 : id < 8 ? 6 : 8) + Math.floor(this.random() * 3))
-        : 72;
-      const dir = !prev
-        ? 1
-        : id === 1
-          ? -1
-          : this.turns.at(-2)?.dir === prev.dir
-            ? -prev.dir
-            : this.random() < 0.5
+      let at = 72;
+      if (prev) {
+        const start = prev.at + TILE;
+        // Reserve time for the exit, three obstacles and a clear approach.
+        // Round the straight up in whole tiles so a broken floor always fits.
+        const minimum = id < 4 ? 4 : Math.ceil((4.5 * speedAt(start) + TILE) / TILE);
+        const tiles = Math.max(id < 4 ? 4 : id < 8 ? 5 : 7, minimum);
+        // Long quays, paired courtyard bends, short rooftop runs and garden doglegs.
+        const extra = [0, 2, id % 2 ? 1 : 0, -1, 1, id % 2 ? -1 : 1, 0, 2, 2, 1][this.zone];
+        at = start + TILE * (Math.max(minimum, tiles + extra) + Math.floor(this.random() * 3));
+      }
+      at = Math.max(at, earliest);
+      const dir =
+        this.zone === 5 || this.zone === 2
+          ? id % 2
+            ? -1
+            : 1
+          : !prev
+            ? 1
+            : id === 1
               ? -1
-              : 1;
-      const bend = dir * (id % 3 === 2 ? Math.PI / 4 : Math.PI / 2);
+              : this.turns.at(-2)?.dir === prev.dir
+                ? -prev.dir
+                : this.random() < 0.5
+                  ? -1
+                  : 1;
+      const gentle = [
+        id % 3 === 2,
+        id % 3 !== 1,
+        false,
+        id % 4 === 3,
+        id % 2 === 0,
+        id % 4 < 2,
+        false,
+        true,
+        id % 2 === 0,
+        id % 3 !== 1,
+      ][this.zone];
+      const bend = dir * (gentle ? Math.PI / 4 : Math.PI / 2);
       const entry = prev ? from(prev.exit, arc(at - prev.at - TILE, 0)) : arc(at, 0);
       const exit = from(entry, arc(TILE, bend));
       this.turns.push({ at, id, dir, bend, entry, exit, accepted: false });

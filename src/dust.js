@@ -1,6 +1,6 @@
 import { T, texture } from './shapes.js';
 import { randomStream, clamp, mix, SLIDE, MAX_SPEED } from './runner.js';
-import { elevation, district } from './journey.js';
+import { elevation, district, districts } from './journey.js';
 
 // Keep each puff at its emission point on the road as the camera moves
 // around corners. Sprites and kicked-up grit share a single instance pool.
@@ -41,9 +41,10 @@ export function slideDust(scene) {
   scene.add(clouds);
   const puff = new T.Object3D(),
     pool = Array.from({ length: max }, () => ({ life: 0 }));
-  const pigments = [0xffdda0, 0xeab076, 0xffedd6, 0xfab086, 0xc9d4d6, 0xf8d496].map(
-    (c) => new T.Color(c),
-  );
+  // Districts without a custom dust tint inherit their paving material.
+  const paving = { 8: 0xeab076, 9: 0xffedd6, 10: 0xfab086, 11: 0xffdda0 };
+  const pigments = districts.map(({ floor, dust }) => new T.Color(dust ?? paving[floor] ?? 0xe5cfad));
+  clouds.setColorAt(0, pigments[0]);
   let index = 0,
     carry = 0,
     route,
@@ -53,6 +54,7 @@ export function slideDust(scene) {
       route = sim.route;
       for (const p of pool) p.life = 0;
       lastX = sim.x;
+      carry = 0;
     }
     const ground =
       sim.slide > 0 &&

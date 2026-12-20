@@ -1,9 +1,11 @@
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { loadModel } from './load-model.js';
 import data from '../model/PalaRiza.glb';
 import { T, shadow, group, mesh } from './shapes.js';
 import { applyPose } from './motion.js';
+import { perform } from '../model/performance.js';
+import { rightSlap } from './slap.js';
 import { mix, clamp, LANE, SPIN, MAX_SPEED } from './runner.js';
-import { elevation } from './journey.js';
+import { elevation, GAP_HALF } from './journey.js';
 function trails(scene) {
   const fx = group(scene);
   for (let j = 0; j < 6; j++) {
@@ -43,8 +45,9 @@ export function runUp(lead) {
   return { stride, behind: 4.8 * (1 - stride * stride) };
 }
 export async function makeHero(scene) {
-  const asset = await new GLTFLoader().parseAsync(data.buffer, '');
+  const asset = await loadModel(data);
   const root = asset.scene;
+  const slap = rightSlap(root);
   const fx = trails(scene);
   scene.add(root);
   root.rotation.order = 'YXZ';
@@ -63,6 +66,8 @@ export async function makeHero(scene) {
     lean = 0;
   // `pose.yaw` is the turn the player gives Pala Rıza by dragging in the menu.
   pose.yaw = 0;
+  pose.root = root;
+  pose.fx = fx;
   return pose;
   function pose(sim, dt, t, front, menuX, over, lead = 0) {
     const air = sim.falling ? 1 : clamp(sim.y * 2.6);
@@ -75,7 +80,7 @@ export async function makeHero(scene) {
     const angle = (4 * Math.PI * phaseTime) / SPIN;
     fx.visible = spread > 0;
     if (fx.visible) {
-      fx.position.set(sim.x, sim.y, 0);
+      fx.position.set(sim.x, sim.y + sim.branchHeight, 0);
       fx.rotation.y = angle;
       fx.scale.set(0.58 + 0.42 * spread, 1, 0.58 + 0.42 * spread);
       for (const m of fx.children) m.material.opacity = 0.87 * spread;
@@ -87,10 +92,15 @@ export async function makeHero(scene) {
     const { stride, behind } = runUp(lead);
     const phase =
       (sim.distance * 0.54 + sim.time * 6 - (behind * cadence) / 8 + Math.PI * 2) % (2 * Math.PI);
-    slide = mix(slide, clamp(sim.slide * 10) * (1 - air), 1 - Math.exp(-dt * 32));
-    const intent = (sim.lane * LANE - sim.x) * 0.066 + (sim.vx || 0) * 0.022;
-    lean = mix(lean, clamp(intent, -0.36, 0.36), 1 - Math.exp(-dt * 21));
-    root.position.set(mix(sim.x, menuX, front), sim.y, behind);
+    slide = mix(
+      slide,
+      clamp(sim.slide * 10) * (sim.powers.charge ? 0 : 1) * (1 - air),
+      1 - Math.exp(-dt * 32),
+    );
+    const intent = (sim.lane * LANE - sim.x) * 0.028 + (sim.vx || 0) * 0.009;
+    lean = mix(lean, clamp(intent, -0.139, 0.139), 1 - Math.exp(-dt * 17));
+    root.position.set(mix(sim.x, menuX, front), sim.y + sim.branchHeight, behind);
+    root.scale.setScalar(sim.powers.timers.giant ? 1.54 : 1);
     const bank = sim.bank || 0;
     const incline = Math.atan(
       (elevation(sim, sim.distance + 0.7) - elevation(sim, sim.distance - 0.7)) / 1.4,
@@ -106,22 +116,29 @@ export async function makeHero(scene) {
       phase,
       air,
       slide,
-      lean + 0.24 * bank,
+      clamp(lean + 0.18 * bank, -0.215, 0.215),
       sim.falling ? 0 : over,
       t * 2.5,
       sim.speed / cadence,
       reach,
       clamp((sim.speed - 8) / (MAX_SPEED - 8)),
     );
+    perform(root, { dt, t, front, phase, air, slide, lean, over, spread: reach, sim });
+    if (!front) pose.moves?.(root, sim, dt, t, front);
+    // Bedesten plays a slower, repeatable preview using the real hand rig.
+    const preview = front && pose.showSlap ? (t - pose.showSlap.start) * 0.61 : undefined;
+    slap(sim, angle, preview);
+    const overHole = sim.objects.some(
+      (o) => o.kind === 'gap' && Math.abs(o.at - (sim.distance - behind)) < GAP_HALF,
+    );
     for (const m of [shade, contact]) {
       m.position.x = root.position.x;
+      m.position.y =
+        0.028 + sim.branchHeight + (sim.branchHeight > 0 ? 0.032 : 0) - behind * Math.tan(incline);
       m.position.z = behind;
       m.rotation.x = -Math.PI / 2 + incline;
-      m.material.opacity = sim.objects.some(
-        (o) => o.kind === 'gap' && Math.abs(o.at - sim.distance) < 1.58,
-      )
-        ? 0
-        : 0.88 / (1 + sim.y * 1.8);
+      m.material.opacity =
+        overHole || sim.falling ? 0 : (m === shade ? 0.42 : 0.76) / (1 + Math.max(0, sim.y) * 2.2);
     }
-  };
+  }
 }

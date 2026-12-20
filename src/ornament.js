@@ -1,6 +1,18 @@
 import { T, mesh, box, cyl, group, ball, disc, ring } from './shapes.js';
 import url from '../model/istanbul.jpg';
-const map = new T.TextureLoader().load(url);
+import { loadFinishes } from './surfaces.js';
+const map = new T.Texture();
+const tiles = new T.Texture();
+tiles.wrapS = tiles.wrapT = T.RepeatWrapping;
+tiles.colorSpace = T.SRGBColorSpace;
+tiles.anisotropy = 8;
+export const ornamentReady = new T.ImageLoader().loadAsync(url).then((img) => {
+  map.image = img;
+  map.needsUpdate = true;
+  loadFinishes(img);
+  tiles.image = straightenTiles(img);
+  tiles.needsUpdate = true;
+});
 map.colorSpace = T.SRGBColorSpace;
 map.anisotropy = 4;
 export const textile = new T.MeshStandardMaterial({
@@ -11,6 +23,45 @@ export const textile = new T.MeshStandardMaterial({
   emissive: 0x66605b,
 });
 textile.userData.atlas = true;
+const terracotta = textile.clone();
+terracotta.map = terracotta.emissiveMap = tiles;
+
+// The source is a perspective view. Reproject seven channels between
+// troughs, using the midpoint of each course as a horizontal control line.
+// This leaves every lip intact, all facing the eaves, even across repeats.
+function straightenTiles(img) {
+  const canvas = document.createElement('canvas');
+  const w = (canvas.width = 448),
+    h = (canvas.height = 288);
+  const ctx = canvas.getContext('2d');
+  const courses = [
+    [53, 42, 465],
+    [114, 35, 472],
+    [177, 28, 479],
+    [249, 21, 487],
+    [334, 12, 496],
+  ];
+  for (let y = 0; y < h; y++) {
+    const t = ((y + 0.5) * 4) / h;
+    const row = Math.floor(t);
+    const at = (i) => T.MathUtils.lerp(courses[row][i], courses[row + 1][i], t - row);
+    ctx.drawImage(img, 1024 + at(1), 1024 + at(0) - 0.5, at(2) - at(1), 1, 0, y, w, 1);
+  }
+  // Blend only the clay between lips at the wrap, never mirror the shadows.
+  const pixels = ctx.getImageData(0, 0, w, h);
+  const a = pixels.data;
+  for (let y = 0; y < 15; y++) {
+    for (let x = 0; x < w * 4; x++) {
+      const i = y * w * 4 + x,
+        j = (h - y - 1) * w * 4 + x;
+      const delta = (a[j] - a[i]) * 0.5 * (1 - y / 15);
+      a[i] += delta;
+      a[j] -= delta;
+    }
+  }
+  ctx.putImageData(pixels, 0, 0);
+  return canvas;
+}
 // Map UVs onto the inscribed faces of the Higgsfield sheet. Leave a gutter
 // at each border so the other tiles don't bleed in at oblique angles.
 const cuts = {
@@ -18,7 +69,6 @@ const cuts = {
   5: [208, 224, 364, 361],
   6: [397, 197, 560, 378],
   7: [596, 199, 755, 376],
-  10: [391, 398, 568, 559],
   13: [212, 600, 364, 751],
 };
 function bounds(id) {
@@ -33,11 +83,34 @@ function mapped(geo, id) {
     uv.setXY(i, (x + uv.getX(i) * (r - x)) / 768, 1 - (b - uv.getY(i) * (b - y)) / 768);
   return geo;
 }
+export function fabric(p, geo, id) {
+  return mesh(p, mapped(geo, id), textile);
+}
+export function ceramicBand(p, y, radius, height, n = 12) {
+  const geo = new T.CylinderGeometry(radius, radius, height, n, 1, true);
+  const uv = geo.attributes.uv;
+  // A floral border from the İznik panel, repeated by half-turns.
+  for (let i = 0; i < uv.count; i++)
+    uv.setXY(
+      i,
+      1 - Math.abs(2 * uv.getX(i) - 1),
+      0.25 + ((uv.getY(i) - 0.5) * height) / (Math.PI * radius),
+    );
+  return fabric(p, geo, 2).translateY(y);
+}
 // All faces use the source pixels' aspect ratio. Tile masonry, timber and
 // ceramics at a fixed physical pitch. Clip the last repeat at the edge.
 // Mirrored repeats meet at identical texels, staying inside the atlas.
 const pitch = { 2: 0.94, 8: 2.56, 9: 2.56, 10: 2.56, 11: 2.56 };
 export function facing(id, w, h, repeat = pitch[id], offsetX = 0, offsetY = 0) {
+  if (id === 10) {
+    // Four 50 cm courses fit the 12 m segment exactly six times.
+    const geo = new T.PlaneGeometry(w, h);
+    const uv = geo.attributes.uv;
+    for (let i = 0; i < uv.count; i++)
+      uv.setXY(i, (offsetX + w * uv.getX(i)) / repeat, (offsetY + h * uv.getY(i)) / 2);
+    return geo;
+  }
   const [x, y, r, b] = bounds(id),
     ratio = (r - x) / (b - y);
   const tw = repeat || Math.max(w, h * ratio),
@@ -73,7 +146,7 @@ export function facing(id, w, h, repeat = pitch[id], offsetX = 0, offsetY = 0) {
   return mapped(geo, id);
 }
 export function panel(p, id, x, y, z, w, h, yaw = 0, repeat, ox, oy) {
-  const m = mesh(p, facing(id, w, h, repeat, ox, oy), textile, x, y, z);
+  const m = mesh(p, facing(id, w, h, repeat, ox, oy), id === 10 ? terracotta : textile, x, y, z);
   m.rotation.y = yaw;
   return m;
 }

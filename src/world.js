@@ -16,14 +16,24 @@ import {
   sun,
   texture,
 } from './shapes.js';
+import { followSun, lightActor, lightTile } from './sunlight.js';
+import { palmPickup } from './charge-shot.js';
 import { LANE, randomStream, clamp } from './runner.js';
-import { sky, cobbles, banner } from './art.js';
-import { bazaar, harbor, pavement, corner } from './districts.js';
+import { landmark, waterway, flow } from './istanbul.js';
+import { powerFX } from './power-fx.js';
+import { sight } from './powers.js';
+import { createScenery } from './artwork.js';
+import { cobbles, banner } from './art.js';
+import { bazaar, harbor, pavement, turnSigns } from './districts.js';
 import { TILE } from './route.js';
+import { bendArchitecture, mountOnBend } from './curves.js';
 import { slideDust } from './dust.js';
-import { architecture, deck } from './architecture.js';
+import { architecture, deck, bendDeck } from './architecture.js';
 import { hazard, animateHazard } from './hazards.js';
-import { action, laneAt, elevation, district, districts } from './journey.js';
+import { takeEnemy, returnEnemy, poseEnemy, warmEnemies } from './enemies.js';
+import { takeVendor, returnVendor, poseVendor, vendorTemplate } from './vendor.js';
+import { specials, trial, animateTrial, shopkeeper } from './trials.js';
+import { action, laneAt, elevation, district, districts, gapOnTile } from './journey.js';
 
 const stone = 0xab8165,
   sand = 0xeac797,
@@ -105,12 +115,23 @@ function lantern(g, x, y, z) {
   cyl(g, bronze, x, y + 0.38, z, 0.07, 0.39, 0.28, 6);
   ball(g, gold, x, y + 0.57, z, 0.073, 0.143, 0.073, 10);
 }
-function segment(flags, k, district, material) {
+function segment(flags, k, district) {
   const root = new T.Group(),
     g = group(root),
     rnd = randomStream(k + 12);
   for (let s of [-1, 1]) {
     let x = s * 4.19;
+    if (district === 'market') {
+      bazaar(g, s);
+      // Leave the shop fronts open to the street. Return the parapet at both ends.
+      for (const z of [-1.25, -10.75]) {
+        box(g, stone, x, -1.1, z, 0.72, 3.82, 2.5);
+        box(g, sand, x, 0.823, z, 0.76, 0.132, 2.5);
+      }
+      lantern(g, x, 2.79, -1.15);
+      glow(root, 0xffdc65, x, 2.79, -0.88, 1.07, 0.93);
+      continue;
+    }
     box(g, stone, x, -1.1, -6, 0.56, 3.82, 12);
     box(g, sand, x, 0.823, -6, 0.63, 0.132, 12);
     box(g, dark, x, 0.126, -6, 0.62, 0.12, 12);
@@ -123,10 +144,6 @@ function segment(flags, k, district, material) {
     glow(root, 0xff891c, x, 2.79, -0.88, 2.2, 0.77);
     glow(root, 0xffdc65, x, 2.79, -0.88, 1.07, 0.93);
     if (district === 'quay' || district === 'open') continue;
-    if (district === 'market') {
-      bazaar(g, s);
-      continue;
-    }
     box(g, 0x483e4c, 10 * s, -2.27, -6, 11, 3.68, 12);
     for (let j = 0; j < 4; j++) {
       let a = (5.7 + rnd() * 4) * s,
@@ -182,15 +199,16 @@ function segment(flags, k, district, material) {
   if (district === 'quay') harbor(g, k % 2 === 0 ? 1 : -1, k);
   if (k === 2 && district !== 'open') arch(g, -1.4);
   bake(g);
-  pavement(root, material, 0);
   return root;
 }
-function passage(id, k, material, gap) {
+function passage(id, k, bend = 0) {
   const root = new T.Group(),
     g = group(root);
-  architecture(g, id, k);
+  architecture(g, id, k, bend);
+  if (id >= 6) landmark(root, g, id, k, bend);
   for (const s of [-1, 1]) {
     const x = 4.08 * s;
+    if (id === 0) shopkeeper(root, s, k);
     box(g, id === 3 ? roof : stone, x, -1.66, -6, 0.46, 3.3, 12);
     if (id === 1) {
       for (let j = 0; j < 4; j++) {
@@ -202,7 +220,7 @@ function passage(id, k, material, gap) {
           [x, 0.93, -j * 3 - 3],
         ]);
       }
-      harbor(g, s, k);
+      if (!bend) harbor(g, s, k, root);
     }
     if (id === 2 || id === 5 || id === 4) {
       box(g, id === 4 ? roof : sand, x, 0.24, -6, 0.48, 0.53, 12);
@@ -215,11 +233,14 @@ function passage(id, k, material, gap) {
   }
   if ((id === 2 || id === 5) && k % 2 === 1) arch(g, -1.4);
   bake(g);
-  const floor = deck(root, id, gap);
-  bake(floor);
-  if (!gap) {
-    pavement(root, material, 0);
-    root.getObjectByName('Pavement').position.y = -0.024;
+  if (bend) {
+    bendArchitecture(g, bend);
+    for (const prop of root.children) {
+      if (prop === g) continue;
+      mountOnBend(prop, bend);
+      if (prop.name === 'Trader') prop.userData.facing = prop.rotation.y;
+    }
+    turnSigns(root, bend);
   }
   return root;
 }
@@ -237,25 +258,26 @@ function coin() {
     m.geometry,
     new T.MeshStandardMaterial({
       vertexColors: true,
+      map: m.material.map,
       roughness: 0.3,
       metalness: 0.27,
       emissive: 0x713600,
     }),
-    96,
+    256,
   );
+  coins.material.onBeforeCompile = m.material.onBeforeCompile;
   coins.frustumCulled = false;
   return coins;
 }
-export function world(scene) {
+export function world(scene, extras) {
+  const scenery = createScenery(scene);
+  const powers = powerFX(scene);
   const dust = slideDust(scene);
-  const skyMap = sky();
-  skyMap.wrapS = T.MirroredRepeatWrapping;
-  scene.background = skyMap;
   scene.fog = new T.FogExp2(0xffb982, 0.031);
   const hemi = new T.HemisphereLight(0xffefee, 0xb395c6, 1.55);
   scene.add(hemi);
   const key = place(scene, new T.DirectionalLight(0xffdfab, 2.16), -5, 9, 6);
-  place(scene, new T.DirectionalLight(0xffa752, 3.1), 3, 5, -6);
+  const rim = place(scene, new T.DirectionalLight(0xffa752, 3.1), 3, 5, -6);
   const material = new T.MeshStandardMaterial({ map: cobbles(), roughness: 0.94 });
   const water = texture(512, 512, (ctx, w, h) => {
     const rng = randomStream(127);
@@ -284,53 +306,80 @@ export function world(scene) {
     0,
   );
   sea.rotation.x = -Math.PI / 2;
+  sea.material.transparent = true;
+  sea.material.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <opaque_fragment>',
+      'diffuseColor.a *= 1.0 - smoothstep(12.0,27.0,length(vViewPosition));\n#include <opaque_fragment>',
+    );
+  };
   const flags = new T.MeshBasicMaterial({ map: banner(), side: T.DoubleSide });
+  const extraDraw = extras?.create(scene, { hemi, key, rim, sea });
+  const sunLight = followSun(scene, key);
+  sea.receiveShadow = true;
   const templates = new Map();
-  for (const s of [-1, 1])
-    for (const a of [Math.PI / 2, Math.PI / 4]) templates.set(s * a, corner(s * a, material, lantern));
-  // Every road piece is built from its key, either on demand or ahead of
-  // time while the loading screen is up.
-  // The open pieces before the start and around the bends wear the floor of
-  // the district they stand in, so the road never changes surface at a hard
-  // line between them and the district's own pieces.
-  function withDeck(root, id) {
-    bake(deck(root, id, false));
-    root.getObjectByName('Pavement').position.y = -0.024;
-    return root;
+  const bends = [-Math.PI / 2, -Math.PI / 4, Math.PI / 4, Math.PI / 2];
+  // Only the suspension cables have to match a specific phase of a four-tile span.
+  function turnKey(id, bend, k) {
+    return ['turn', id, id === 7 ? k : 1, bend].join('_');
   }
-  function openSegment(k, id, flags, material) {
-    const root = withDeck(segment(flags, k, 'open', material), id);
-    root.getObjectByName('Pavement').position.y = -0.024;
+  // Straight tiles with a broken floor use the same buildings as their
+  // intact neighbours. Reuse immutable geometry, not the animated instances.
+  const decks = new Map();
+  const approaches = segment(flags, 3, 'open');
+  function withDeck(root, id, gap = false, bend = 0) {
+    const key = [id, gap, bend].join('_');
+    if (!decks.has(key)) {
+      const holder = new T.Group();
+      const floor = deck(holder, id, gap, bend);
+      if (id === 4) waterway(floor, gap);
+      bake(floor);
+      if (bend) bendDeck(floor, bend);
+      if (!gap) {
+        pavement(holder, material, bend);
+        holder.getObjectByName('Pavement').position.y = -0.024;
+      }
+      decks.set(key, holder);
+    }
+    for (const part of decks.get(key).children) root.add(part.clone());
     return root;
   }
   function build(key) {
     if (!templates.has(key)) {
-      const [id, k, gap] = key.split('_');
-      templates.set(
-        key,
-        key === 'bazaar'
-          ? withDeck(segment(flags, 0, 'market', material), 0)
-          : key.startsWith('open')
-            ? openSegment(+key[4], +k, flags, material)
-            : passage(+id, +k, material, gap === 'true'),
-      );
+      const [type, id, phase, variant] = key.split('_');
+      let root;
+      if (key === 'bazaar') root = withDeck(segment(flags, 0, 'market'), 0);
+      else if (type === 'turn') root = withDeck(passage(+id, +phase, +variant), +id, false, +variant);
+      else if (type === 'open') root = withDeck(approaches.clone(), +id);
+      else if (variant === 'true') {
+        const intact = build('road_' + id + '_' + phase + '_false');
+        root = new T.Group();
+        for (const part of intact.children)
+          if (part.name !== 'Deck' && part.name !== 'Pavement') root.add(part.clone());
+        withDeck(root, +id, true);
+      } else root = withDeck(passage(+id, +phase), +id);
+      templates.set(key, root);
     }
     return templates.get(key);
   }
-  const blocks = Array.from({ length: 10 }, () => ({ cache: new Map() }));
-  function block(slot, sim, index, local) {
+  const blocks = Array.from({ length: 21 }, () => ({ cache: new Map() }));
+  function block(slot, sim, index, local, time) {
     const at = index * TILE,
       k = ((index % 4) + 4) % 4;
     const bend = sim.route.turns.find((t) => t.at === at)?.bend;
-    const near = sim.route.turns.some((t) => Math.abs(t.at - at) === TILE);
     const id = district(sim, at);
-    const gap = sim.objects.some((o) => o.kind === 'gap' && o.at === at + 6);
+    const gap = gapOnTile(sim.objects, at);
     const entry = index === 0 && id === 0;
-    const border = near || index < 0;
-    const key = bend || (border ? 'open' + k + '_' + id : entry ? 'bazaar' : id + '_' + k + '_' + gap);
+    const key = bend
+      ? turnKey(id, bend, k)
+      : index < 0
+        ? 'open_' + id
+        : entry
+          ? 'bazaar'
+          : 'road_' + id + '_' + k + '_' + gap;
     if (key !== slot.key) {
       if (slot.mesh) scene.remove(slot.mesh);
-      if (!slot.cache.has(key)) slot.cache.set(key, build(key).clone());
+      if (!slot.cache.has(key)) slot.cache.set(key, lightTile(build(key).clone()));
       slot.key = key;
       slot.mesh = place(scene, slot.cache.get(key));
       slot.mesh.matrixAutoUpdate = false;
@@ -342,16 +391,91 @@ export function world(scene) {
     matrix.elements[9] = -slope;
     matrix.setPosition(p.x, y - local.floor, p.z);
     slot.mesh.matrixWorldNeedsUpdate = true;
+    if (id === 1 || id === 0 || id >= 8)
+      for (const prop of slot.mesh.children) {
+        const phase = time * 1.35 + index + prop.position.x;
+        if (prop.name === 'Landmark') {
+          prop.visible = index % 12 === 2;
+          prop.position.y = -y;
+        } else if (prop.name === 'Crane') {
+          prop.getObjectByName('QuaySwing').rotation.x = 0.245 * Math.sin(time * 1.67 + index * 1.21);
+        } else if (prop.name === 'Trader') {
+          const facing = prop.userData.facing ?? -Math.sign(prop.position.x) * 1.2;
+          prop.rotation.y = facing + 0.26 * Math.cos(phase);
+          prop.rotation.z = 0.046 * Math.sin(phase * 2);
+        } else if (prop.name === 'Sailboat') {
+          prop.position.y = -2.77 - y + 0.16 * Math.sin(phase);
+          prop.position.z = -5 + 1.06 * Math.cos(phase * 0.42);
+          prop.rotation.z = 0.065 * Math.sin(phase + 0.7);
+        }
+      }
+  }
+  // Never hide a complete crate as soon as the player passes it. Screen-door
+  // only the fragments between the follow camera and the runner. Keep the
+  // painted shader and share one material across all copies of a prop.
+  const cameraDepth = { value: 0 },
+    heroScreen = { value: new T.Vector2() };
+  const passageMaterials = new WeakMap();
+  function passageMaterial(base) {
+    if (passageMaterials.has(base)) return passageMaterials.get(base);
+    const m = base.clone();
+    m.customProgramCacheKey = () => 'passage_' + base.customProgramCacheKey();
+    m.onBeforeCompile = (shader, renderer) => {
+      base.onBeforeCompile(shader, renderer);
+      shader.uniforms.runnerDepth = cameraDepth;
+      shader.uniforms.runnerScreen = heroScreen;
+      shader.vertexShader =
+        'varying vec4 vPass;\n' +
+        shader.vertexShader.replace(
+          '#include <project_vertex>',
+          `
+        #include <project_vertex>
+        vPass = gl_Position;
+      `,
+        );
+      shader.fragmentShader =
+        'varying vec4 vPass; uniform float runnerDepth; uniform vec2 runnerScreen;\n' +
+        shader.fragmentShader.replace(
+          '#include <clipping_planes_fragment>',
+          `
+        #include <clipping_planes_fragment>
+        float behind = runnerDepth - vPass.w;
+        if (runnerDepth > 0. && behind > .25) {
+          vec2 rel = (vPass.xy/vPass.w-runnerScreen)*vec2(1.55,1.);
+          float veil = 1.-smoothstep(.23,.63,length(rel));
+          float fade = max(1.-smoothstep(1.2,2.65,vPass.w),veil*smoothstep(.25,2.5,behind)*.91);
+          float seed = fract(52.982 * fract(dot(floor(gl_FragCoord.xy),vec2(.06711,.00584))));
+          if (seed < fade) discard;
+        }
+      `,
+        );
+    };
+    passageMaterials.set(base, m);
+    return m;
   }
   const models = new Map();
   function prop(kind, wide) {
     const key = kind + (wide ? '_wide' : '');
-    if (!models.has(key)) models.set(key, hazard(kind, wide));
+    if (!models.has(key)) {
+      const model = kind === 'palm' ? palmPickup() : (trial(kind) ?? hazard(kind, wide));
+      // Low chests and carts naturally pass below the lens. Keep their
+      // painted finish completely opaque, including right under the player.
+      if (action(kind) !== 'jump' && kind !== 'seal' && kind !== 'palm')
+        model.traverse((o) => {
+          if (!o.isMesh) return;
+          o.material = Array.isArray(o.material)
+            ? o.material.map(passageMaterial)
+            : passageMaterial(o.material);
+        });
+      models.set(key, model);
+    }
     return models.get(key);
   }
   const pool = new Map(),
     coins = coin(),
+    screenPoint = new T.Vector3(),
     dummy = new T.Object3D();
+  lightActor(coins);
   scene.add(coins);
   const sparks = Array.from({ length: 42 }, () => {
     let m = mesh(scene, new T.OctahedronGeometry(0.047), new T.MeshBasicMaterial({ color: 0xffe578 }));
@@ -374,11 +498,12 @@ export function world(scene) {
     }
   }
   // A single instanced draw for flying boards, broken slats and brass fittings.
-  const shards = new T.InstancedMesh(
-    new T.BoxGeometry(),
-    new T.MeshStandardMaterial({ roughness: 0.7 }),
-    32,
-  );
+  const shardSource = new T.Group();
+  box(shardSource, 0x976134, 0, 0, 0, 1, 1, 1);
+  bake(shardSource);
+  const shard = shardSource.children[0];
+  const shards = new T.InstancedMesh(shard.geometry, shard.material, 32);
+  shard.geometry.getAttribute('color').array.fill(1);
   shards.frustumCulled = false;
   shards.count = 0;
   // Create the colour attribute now so the first smash needs no new shader.
@@ -427,68 +552,119 @@ export function world(scene) {
     dummy.scale.setScalar(1);
   }
   function draw(sim, t, dt, home, camera) {
-    const pitch = -camera.rotation.x;
-    const h = 0.76 * clamp(camera.fov / 65, 0.62, 1),
-      w = Math.min(1, (h * camera.aspect) / 2);
-    skyMap.repeat.set(w, h);
+    camera.updateMatrixWorld();
     const origin = sim.route.sample(sim.distance);
     sea.rotation.order = 'YXZ';
     sea.rotation.y = origin.yaw;
     water.offset.set(((origin.x / 260) * 12) % 1, ((-origin.z / 260) * 12 + t * 0.018) % 1);
-    skyMap.offset.set(
-      0.5 - w * 0.5 + origin.yaw / (2 * Math.PI),
-      0.5 - h * (0.5 + Math.tan(pitch) / 2 / Math.tan((camera.fov * Math.PI) / 360)),
-    );
     const dist = sim.distance;
     const local = sim.route.frame(dist);
     local.floor = elevation(sim, dist);
+    powers(sim, local);
+    flow(t);
     dust(sim, local, dt, camera);
     scatter(sim, local);
     sea.position.y = -3.3 - local.floor;
     const idNow = district(sim, dist);
+    sea.visible = idNow === 1 || idNow === 4 || idNow >= 7;
+    const panorama = scenery(idNow, camera, origin.yaw - camera.rotation.y, home);
+    // Never expose the purple shoreline at the far end of a vaulted hall.
+    // Keep the outdoor skyline visible between the stalls at the market entrance.
+    const indoors = idNow === 4 || (idNow === 0 && dist > TILE + camera.position.z);
+    scene.background = indoors && !home ? scene.fog.color : panorama;
     const mist = 1 - Math.exp(-dt * 2);
     scene.fog.color.lerp(new T.Color(districts[idNow].fog), mist);
-    scene.fog.density += ((idNow === 4 ? 0.046 : 0.026) - scene.fog.density) * mist;
+    const visible = sight(sim.speed);
+    const density = Math.min(idNow === 4 ? 0.046 : 0.026, 1.3 / Math.max(1, sim.speed));
+    scene.fog.density += (density - scene.fog.density) * mist;
     hemi.intensity += ((idNow === 4 ? 1.02 : 1.63) - hemi.intensity) * mist;
-    const first = Math.floor((dist - 10) / TILE);
+    screenPoint
+      .set(sim.x, sim.y + sim.branchHeight + (sim.slide ? 0.86 : 1.44), 0)
+      .applyMatrix4(camera.matrixWorldInverse);
+    cameraDepth.value = home ? 0 : -screenPoint.z;
+    screenPoint.applyMatrix4(camera.projectionMatrix);
+    heroScreen.value.set(screenPoint.x, screenPoint.y);
+    const first = Math.floor((dist - 23) / TILE);
+    const active = Math.ceil(visible / TILE) + 4;
     for (let i = 0; i < blocks.length; i++) {
       const index = first + i;
-      block(blocks[(index + blocks.length) % blocks.length], sim, index, local);
+      const slot = blocks[(index + blocks.length) % blocks.length];
+      if (i < active) block(slot, sim, index, local, t);
+      if (slot.mesh) slot.mesh.visible = i < active;
     }
+    // Fork decisions turn off collisions immediately. Lower the unused
+    // branch's props instead of removing an entire row on a single frame.
+    const remaining = (o) =>
+      o.withdrawAt === undefined ? 1 : 1 - T.MathUtils.smoothstep(sim.time - o.withdrawAt, 0, 0.36);
+    const gone = (o) =>
+      o.taken && !(o.slapAt > sim.time) && (o.withdrawAt === undefined || !remaining(o));
     for (let [o, m] of pool)
-      if (o.taken || !sim.objects.includes(o) || o.at < dist - 6) {
+      if (gone(o) || !sim.objects.includes(o) || o.at < dist - 24) {
         scene.remove(m);
+        if (o.kind === 'vendor') returnVendor(m);
+        else returnEnemy(m);
         pool.delete(o);
       }
     let id = 0;
     for (const o of sim.objects) {
       const dz = dist - o.at;
-      if (dz > 6 || dz < -74 || o.taken) continue;
+      if (dz > 24 || dz < -visible || gone(o)) continue;
       const { x, z, yaw } = local(o.at, laneAt(o, dist) * LANE);
-      const base = elevation(sim, o.at) - local.floor;
+      const base = elevation(sim, o.at) - local.floor + (extras?.offset(sim, o) ?? 0);
       if (o.kind === 'coin') {
-        if (dz > 1.15 || (home > 0.01 && z > -5)) continue;
-        dummy.position.set(x, base + o.height + 0.065 * Math.cos(t * 3 + o.at), z);
+        if (home > 0.01 && z > -5) continue;
+        const magnet = sim.powers.magnet ? clamp(1 + (dz + 1.25) / Math.max(5, sim.speed * 0.55)) : 0;
+        dummy.position.set(
+          x + (sim.x - x) * magnet,
+          base + o.height + 0.065 * Math.cos(t * 3 + o.at) + magnet * (sim.y + 1.25 - o.height),
+          z * (1 - magnet),
+        );
+        dummy.scale.setScalar(remaining(o));
         dummy.rotation.set(0.08, 2.55 * t + 0.21 * o.at, 0.07);
         dummy.updateMatrix();
         coins.setMatrixAt(id++, dummy.matrix);
       } else {
-        if (!pool.has(o)) pool.set(o, place(scene, prop(o.kind, o.wide).clone()));
+        const enemy = o.kind === 'raider' || o.kind === 'sentinel';
+        if (!pool.has(o)) {
+          let actor;
+          if (enemy) actor = takeEnemy(o, idNow);
+          else if (o.kind === 'vendor') actor = takeVendor();
+          else actor = prop(o.skin ?? o.kind, o.wide).clone();
+          lightActor(actor);
+          actor.name = 'Obstacle_' + o.kind;
+          pool.set(o, place(scene, actor));
+        }
         const model = pool.get(o);
+        if (action(o.kind) === 'spin') {
+          screenPoint.set(x, base + 1.2, z).project(camera);
+          o.onScreen =
+            Math.abs(screenPoint.x) <= 1.03 &&
+            Math.abs(screenPoint.y) <= 1.03 &&
+            Math.abs(screenPoint.z) <= 1;
+        }
         model.rotation.y = yaw;
         model.position.set(x, base, z);
-        animateHazard(model, o, t, dist, base);
-        // Clear the chase camera as soon as an overhead cover passes the runner.
-        model.visible =
-          dz < (action(o.kind) === 'slide' ? 1.16 : action(o.kind) === 'dodge' ? 1.82 : 5.7);
-        if (o.launched !== undefined) {
+        const swingTime = home > 0 ? t : sim.time;
+        if (o.kind === 'palm') {
+          model.position.y = base + o.height + 0.08 * Math.sin(t * 3.6 + o.at);
+          model.quaternion.copy(camera.quaternion);
+          model.rotateZ(0.065 * Math.sin(t * 2.6));
+        } else if (enemy) poseEnemy(model, o, swingTime, dist);
+        else if (o.kind === 'vendor') poseVendor(model, o, swingTime, dist);
+        else {
+          animateHazard(model, o, swingTime, dist, base);
+          animateTrial(model, o, swingTime, dist);
+        }
+        model.visible = true;
+        if (o.withdrawAt !== undefined) model.position.y -= 5.5 * (1 - remaining(o));
+        if (o.launched !== undefined && sim.time >= o.launched) {
           const a = sim.time - o.launched;
           model.position.x += o.dir * a * 11;
           model.position.z -= a * 5;
           model.position.y += a * (10 - 12 * a);
           model.rotation.z = -o.dir * a * 8;
           model.rotation.y += a * 14;
-          model.visible = a < 0.68;
+          model.visible = a < 1.15;
           model.children[1].visible = false;
         }
       }
@@ -503,17 +679,37 @@ export function world(scene) {
         s.scale.setScalar(Math.max(0, s.life * 2.5));
         s.visible = s.life > 0;
       }
+    sunLight(origin.yaw, indoors, sim.weather, () => extraDraw?.(sim, local, t, home, camera, dt));
   }
   // Loading work, one job per district so the loading bar can follow it.
   function stock() {
     const jobs = districts.map((d, id) => ({
       label: d.name,
       run() {
-        for (let k = 0; k < 4; k++) {
-          for (const gap of [false, true]) build(id + '_' + k + '_' + gap);
-          build('open' + k + '_' + id);
+        for (const bend of bends) {
+          if (id === 7 && Math.abs(bend) > Math.PI / 4) continue;
+          for (let k = 0; k < (id === 7 ? 4 : 1); k++) build(turnKey(id, bend, k));
         }
+        for (let k = 0; k < 4; k++) {
+          for (const gap of [false, true]) build('road_' + id + '_' + k + '_' + gap);
+        }
+        build('open_' + id);
         for (const kind of [d.low, d.high, d.solid]) prop(kind, false);
+        for (const kind of specials[id] ?? [])
+          prop(
+            kind,
+            [
+              'pontoon',
+              'collapse',
+              'surge',
+              'ridge',
+              'hoist',
+              'ram',
+              'barrier',
+              'net',
+              'hawser',
+            ].includes(kind),
+          );
         if (d.high !== 'cargo') prop(d.high, true);
       },
     }));
@@ -521,7 +717,7 @@ export function world(scene) {
       label: 'Yollar',
       run() {
         build('bazaar');
-        for (const kind of ['raider', 'cannon', 'drum', 'trolley', 'seal']) prop(kind, false);
+        for (const kind of ['cannon', 'drum', 'trolley', 'seal', 'palm']) prop(kind, false);
         for (const kind of ['gap', 'roller']) prop(kind, true);
       },
     });
@@ -534,6 +730,8 @@ export function world(scene) {
     const stage = new T.Group();
     for (const t of templates.values()) stage.add(t);
     for (const m of models.values()) stage.add(m);
+    for (const m of warmEnemies()) stage.add(m);
+    stage.add(vendorTemplate());
     scene.add(stage);
     const saved = [];
     scene.traverse((o) => {
@@ -542,11 +740,19 @@ export function world(scene) {
       o.frustumCulled = false;
       if (o.isInstancedMesh && !o.count) o.count = 1;
     });
-    await renderer.compileAsync(scene, camera);
-    renderer.render(scene, camera);
-    // Reading a pixel waits until the GPU has finished all of that work.
-    const gl = renderer.getContext();
-    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+    // Exercise every shader and upload every buffer, without painting all
+    // ten districts over each other at the full display resolution.
+    const clip = renderer.getScissor(new T.Vector4());
+    const clipped = renderer.getScissorTest();
+    try {
+      renderer.setScissor(0, 0, 8, 8);
+      renderer.setScissorTest(true);
+      await renderer.compileAsync(scene, camera);
+      renderer.render(scene, camera);
+    } finally {
+      renderer.setScissor(clip);
+      renderer.setScissorTest(clipped);
+    }
     for (const [o, visible, culled, count] of saved) {
       o.visible = visible;
       o.frustumCulled = culled;

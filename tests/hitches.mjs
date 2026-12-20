@@ -2,14 +2,10 @@
 // opening or the run takes longer than 50 ms. First-use stalls (model
 // building, shader compiles, texture uploads, overlay painting) belong in the
 // loading screen. Run with `node tests/hitches.mjs`.
-import { chromium } from 'playwright-core';
+import { launchGraphics } from './graphics.mjs';
 import { pathToFileURL } from 'node:url';
 
-const browser = await chromium.launch({
-  executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe',
-  headless: true,
-  args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'],
-});
+const browser = await launchGraphics();
 let failed = false;
 try {
   const p = await browser.newPage({ viewport: { width: 1040, height: 650 } });
@@ -32,7 +28,8 @@ try {
   p.on('pageerror', (e) => console.log(e));
   const begin = Date.now();
   await p.goto(pathToFileURL('index.html').href);
-  await p.waitForFunction(() => window.stamps.length > 30, null, { timeout: 120000 });
+  // Loading also schedules animation frames. Wait for actual input readiness.
+  await p.waitForSelector('#loader', { state: 'detached', timeout: 120000 });
   console.log('Loaded in', Date.now() - begin, 'ms');
   await p.waitForTimeout(1500);
   const mode = () => p.locator('body').getAttribute('data-mode');
@@ -42,8 +39,8 @@ try {
       window.stamps = [];
       window.modes = [];
     });
-    await p.keyboard.press('Space');
-    await p.waitForTimeout(3500);
+    await p.locator('#start').click();
+    await p.waitForSelector('body[data-mode="play"]', { timeout: 15000 });
     for (let i = 0; i < 30 && (await mode()) === 'play'; i++) {
       await p.keyboard.down('f');
       await p.waitForTimeout(150);
@@ -66,6 +63,7 @@ try {
       worst: Math.round(Math.max(...gaps.map((g) => g.ms))),
       'over 50 ms': slow.map((g) => g.at.toFixed(2) + 's ' + Math.round(g.ms) + 'ms ' + g.mode).join(', '),
     });
+    console.log('Run', run + 1, await mode(), 'worst frame', rows.at(-1).worst, 'ms');
     if ((await mode()) === 'play') await p.keyboard.press('Escape');
     await p.locator('#back').click();
     await p.waitForTimeout(300);

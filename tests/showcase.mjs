@@ -1,4 +1,4 @@
-import { chromium } from 'playwright-core';
+import { launchGraphics } from './graphics.mjs';
 import { build } from 'esbuild';
 import { readFileSync, mkdirSync } from 'node:fs';
 import assert from 'node:assert/strict';
@@ -8,9 +8,9 @@ const js = await build({
     resolveDir: 'src',
     contents: readFileSync('src/main.js', 'utf8').replace(
       'requestAnimationFrame(draw);\n}\nload()',
-      `requestAnimationFrame(draw);
+      `// Freeze the course at the exact requested distance.
 $('loader')?.remove();
-window.snap=(d,id,lane=0,profileSpeed=0)=>{
+window.snap=(d,id,lane=0,profileSpeed=0,power='')=>{
   simulation.reset(2,id);
   simulation.distance=d;
   simulation.speed=8+.012*d;
@@ -21,6 +21,11 @@ window.snap=(d,id,lane=0,profileSpeed=0)=>{
   simulation.populate();
   simulation.objects=simulation.objects.filter(o=>o.at>d+.1||o.kind!=='coin')
   front=0;state('play');updateHud();
+  if(power==='slap'){simulation.powers.hasSlap=true;simulation.powers.palms=4;simulation.input('slap');simulation.step(3.61);}
+  if(power==='draft') simulation.powers.rage=5;
+  else if(power) simulation.powers.cast(simulation,power);
+  window.inspectPower=()=>simulation.powers.rank;
+  draft.frame(0,true);
   const x=camera();
   if(profileSpeed){
     simulation.speed=profileSpeed;
@@ -44,11 +49,7 @@ load()`,
   loader: { '.glb': 'binary', '.jpg': 'dataurl', '.mp3': 'binary' },
   write: false,
 });
-const browser = await chromium.launch({
-  executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe',
-  args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader'],
-  headless: true,
-});
+const browser = await launchGraphics();
 try {
   const p = await browser.newPage({ viewport: { width: 920, height: 560 } });
   const errors = [];
@@ -57,11 +58,51 @@ try {
     console.log(e.message.slice(0, 240));
   });
   await p.setContent(
-    readFileSync('src/page.html', 'utf8').replace('/*style*/', readFileSync('src/style.css', 'utf8')),
+    readFileSync('src/page.html', 'utf8').replace('/*style*/', ['style','palace','bedesten','career'].map(name=>readFileSync('src/'+name+'.css','utf8')).join('\n')),
   );
   await p.addScriptTag({ content: js.outputFiles[0].text });
   await p.waitForFunction(() => !!window.snap);
-  if (process.argv.includes('--speed')) {
+  await p.evaluate(() => document.fonts.ready);
+  await p.addStyleTag({ content: '*{transition:none!important;animation:none!important}' });
+  if (process.argv.includes('--powers')) {
+    for (const power of [
+      'giant',
+      'draft',
+      'slap',
+      'arrows',
+      'purse',
+      'armor',
+      'cannon',
+      'march',
+    ]) {
+      await p.evaluate((power) => window.snap(9, 6, 0, 0, power), power);
+      await p.screenshot({ path: '.checks/power-' + power + '.jpg', quality: 94 });
+      if (power === 'draft') {
+        await p.keyboard.press('2');
+        assert.equal(await p.evaluate(() => window.inspectPower()), 1);
+        await p.setViewportSize({ width: 390, height: 844 });
+        await p.evaluate(() => window.snap(10, 4, 0, 0, 'draft'));
+        await p.screenshot({ path: '.checks/power-mobile.jpg', quality: 94 });
+        await p.locator('#cards button').first().click();
+        assert.equal(await p.evaluate(() => window.inspectPower()), 1);
+        await p.setViewportSize({ width: 920, height: 560 });
+      }
+    }
+  } else if (process.argv.includes('--districts')) {
+    const views = [];
+    for (const [id, d] of [95, 23, 11, 10, 24, 10, 12, 21, 35, 10].entries()) {
+      await p.evaluate(([d, id]) => window.snap(d, id), [d, id]);
+      views.push(await p.screenshot({ type: 'png' }));
+    }
+    const grid = await browser.newPage({ viewport: { width: 1208, height: 1858 } });
+    await grid.setContent(
+      '<style>body{margin:0;background:#241721;display:grid;grid-template-columns:600px 600px;gap:8px}img{width:600px}</style>' +
+        views
+          .map((bytes) => '<img src="data:image/png;base64,' + bytes.toString('base64') + '">')
+          .join(''),
+    );
+    await grid.screenshot({ path: '.checks/menziller.jpg', quality: 95 });
+  } else if (process.argv.includes('--speed')) {
     await p.evaluate(async () => {
       const views = [];
       for (const speed of [8, 80 / 3.6]) {

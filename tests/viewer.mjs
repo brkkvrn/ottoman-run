@@ -1,13 +1,9 @@
-import { chromium } from 'playwright-core';
+import { launchGraphics } from './graphics.mjs';
 import { pathToFileURL } from 'node:url';
 import { mkdirSync } from 'node:fs';
 import assert from 'node:assert/strict';
 mkdirSync('.checks', { recursive: true });
-const browser = await chromium.launch({
-  executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe',
-  headless: true,
-  args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader'],
-});
+const browser = await launchGraphics();
 try {
   const p = await browser.newPage({ viewport: { width: 820, height: 820 } });
   const errors = [];

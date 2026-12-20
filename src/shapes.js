@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { applyFinish, painted } from './surfaces.js';
 export { T };
 const materials = new Map();
 export function mat(c) {
@@ -81,32 +82,61 @@ export function sun(p, c, x, y, z, r) {
   return f;
 }
 // Merge stationary pieces per rigid body, baking local transforms and colours.
-const painted = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.83 });
+// Keep the original shared vertices (and the UV seams they encode).
+// A rigid batch can contain both indexed meshes and triangle soup. Offset
+// the indices directly into one typed buffer, without a JS array per face.
+function combine(parts) {
+  if (parts.length === 1) return parts[0];
+  let vertices = 0,
+    entries = 0;
+  for (const part of parts) {
+    vertices += part.attributes.position.count;
+    entries += part.index?.count ?? part.attributes.position.count;
+  }
+  const indices = vertices < 65536 ? new Uint16Array(entries) : new Uint32Array(entries);
+  let start = 0,
+    cursor = 0;
+  for (const part of parts) {
+    const ids = part.index?.array;
+    const n = part.attributes.position.count;
+    if (ids) {
+      for (let j = 0; j < ids.length; j++) indices[cursor++] = start + ids[j];
+      part.setIndex(null);
+    } else {
+      for (let j = 0; j < n; j++) indices[cursor++] = start + j;
+    }
+    start += n;
+  }
+  return mergeGeometries(parts).setIndex(new T.BufferAttribute(indices, 1));
+}
+
 export function bake(root) {
-  let parts = [];
-  const decorated = [];
-  let atlas;
+  const batches = new Map();
   root.updateWorldMatrix(true, true);
   const inv = root.matrixWorld.clone().invert();
   root.traverse((o) => {
     if (!o.isMesh) return;
-    const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
-    g.applyMatrix4(new T.Matrix4().multiplyMatrices(inv, o.matrixWorld));
-    if (o.material.userData.atlas) {
-      decorated.push(g);
-      atlas = o.material;
-      return;
+    // Copy only the attributes being baked. Geometry.clone() would also
+    // reconstruct procedural primitives such as cylinders and tubes.
+    const g = new T.BufferGeometry();
+    for (const [name, attr] of Object.entries(o.geometry.attributes)) g.setAttribute(name, attr.clone());
+    if (o.geometry.index) g.setIndex(o.geometry.index);
+    const transform = new T.Matrix4().multiplyMatrices(inv, o.matrixWorld);
+    // Leave authored textures and previously baked parts in their own UV space.
+    const material = o.material.map ? o.material : painted;
+    if (!o.material.map) {
+      applyFinish(g, o, transform);
+      const col = new Float32Array(g.attributes.position.count * 3);
+      for (let i = 0; i < col.length; i += 3) o.material.color.toArray(col, i);
+      g.setAttribute('color', new T.BufferAttribute(col, 3));
     }
-    g.deleteAttribute('uv');
-    const col = new Float32Array(g.attributes.position.count * 3);
-    for (let i = 0; i < col.length; i += 3) o.material.color.toArray(col, i);
-    g.setAttribute('color', new T.BufferAttribute(col, 3));
-    parts.push(g);
+    g.applyMatrix4(transform);
+    if (!batches.has(material)) batches.set(material, []);
+    batches.get(material).push(g);
   });
-  if (parts.length || decorated.length) {
+  if (batches.size) {
     root.clear();
-    if (parts.length) mesh(root, mergeGeometries(parts), painted);
-    if (decorated.length) mesh(root, mergeGeometries(decorated), atlas);
+    for (const [material, faces] of batches) mesh(root, combine(faces), material);
   }
   return root;
 }
