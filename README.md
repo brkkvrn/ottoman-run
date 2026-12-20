@@ -14,9 +14,9 @@
 | Dönerek hücum | F tuşuna bas veya basılı tut | Sağ alttaki ↻ düğmesine dokun veya basılı tut |
 | Mola ver / sürdür | Esc veya P | Duraklat simgesi / Sefere Devam |
 
-Başlangıç bölgesini menüdeki oklarla seç. Kapalıçarşı, Haliç Tersanesi, Çinili Avlu, Galata Çatıları, Yerebatan Sarnıcı ve Lale Bahçesi sırayla birbirine bağlanır. İlk parkur her bölgeye özgüdür. İlerledikçe virajların yönü ve engel dizilimi değişir.
+Oyunda altı menzil var: Kapalıçarşı, Haliç Tersanesi, Çinili Avlu, Galata Çatıları, Yerebatan Sarnıcı ve Lale Bahçesi. Her sefer tek bir menzilde geçer; virajlar aynı bölgenin içinden devam eder. Başta yalnızca Kapalıçarşı açıktır. Açık olan en son menzilde 800 metre koşunca sıradaki menzil açılır; bunu göstergede “AÇILDI” yazısı ve bir mehter vuruşu haber verir. Kilitli menziller menüde kilitle görünür ve Sefere Çık düğmesi kapanır. Açılan menziller ve son seçilen menzil tarayıcının yerel depolamasında saklanır. İlk parkur her bölgeye özgüdür. İlerledikçe virajların yönü ve engel dizilimi değişir.
 
-Sütunları geçmek için şerit değiştir. Kırmızı ve sarı işaretli boşlukların üzerinden zıpla. Havadayken aşağı hareketi hızlı iniş sağlar. Kayarken yerde toz kalkar. Üç mühür bir kalkan kazandırır. Kalkan tek çarpmada ya da düşüşte tüketilir.
+Sütunları geçmek için şerit değiştir. Kırmızı ve sarı işaretli boşlukların üzerinden zıpla. Havadayken aşağı hareketi hızlı iniş sağlar. Kayarken yerde toz kalkar. Üç mühür bir kalkan kazandırır. Kalkan tek çarpmada ya da düşüşte tüketilir. Mühürler virajlarda çıkar, ama hız ne olursa olsun aralarında en az 10 saniyelik koşu olur; böylece yüksek hızda kalkan sürekli yenilenip her engeli dağıtmaz.
 
 F ile kendi şeridindeki eşkıyayı savurabilir veya sandığı kırabilirsin. Rıza her yeni hücumun başında bir kez “Hobaaa!” diye bağırır. F ya da ↻ basılı kaldığı sürece dönüş ve rüzgâr sesi kesintisiz sürer. Bırakınca son dönüşünü tamamlar. Aynı sırada yalnızca bir hedefe vurabilir. Hücum bir eşkıyayı savurduğunda, “Hobaaa!” bittikten sonra bir kez “Çekilin yoldan deyyuslar!” der. Aynı hücumda kaç eşkıya savrulursa savrulsun bu replik tek sefer çalar. Çaldıktan sonraki 10 saniye boyunca yeniden tetiklense de susar.
 
@@ -28,7 +28,7 @@ Hücumla savrulan eşkıya ve kırılan sandık sesleri sentezlenir. Vuruşta ö
 
 Şan puanı her metrede bir artar. Her akçe 25 puan, kırılan her sandık veya sandık yığını 50 puan, savrulan her eşkıya 100 puan kazandırır. Sürat 8 m/s ile başlar ve bir üst sınırı yoktur: koşu sürdükçe artmaya devam eder (yaklaşık 770 m'de 80 km/sa, 2.000 m'de 170 km/sa). Hızlandıkça Rıza 80 km/sa'e kadar kademeli olarak 8 derece daha öne eğilir. Kameranın görüş açısı hızla genişler ama yavaşlayarak bir sınıra yaklaşır, böylece görüntü hiçbir hızda bükülmez. Simülasyon tek adımda 40 cm'den fazla ilerleyeceği hızlarda adımı böler, böylece çok yüksek hızda da engellerin ve akçelerin içinden geçilmez. Rekor, tarayıcı izin veriyorsa yerel depolamada saklanır.
 
-Menüde Palace Courtyard Menu %75, koşuda Welcome Fanfare %100 seviyesinde döngü halinde çalar. Sefere çıkınca menü müziği susarken fanfar baştan başlayıp yükselir, otağa dönünce tersi olur. Açılışta iki replik boyunca müzik geçici olarak %23’e iner. Tarayıcı ilk açılışta otomatik çalmayı engellerse nota düğmesine dokunabilir veya oyuna başlamak için tıklayabilirsin. Nota düğmesi sadece müziği, hoparlör düğmesi bütün sesleri açıp kapatır. Yanınca müzik yavaşça susar. Yeni sefere çıkınca fanfar baştan başlar ve yavaşça yükselir. Ana menünün altında yapımcı olarak Burak Kavran yazar.
+Menüde Palace Courtyard Menu %75, koşuda Welcome Fanfare %100 seviyesinde döngü halinde çalar. Sefere çıkınca menü müziği susarken fanfar baştan başlayıp yükselir, otağa dönünce tersi olur. Açılışta iki replik boyunca müzik geçici olarak %23’e iner. Tarayıcı ilk açılışta otomatik çalmayı engellerse nota düğmesine dokunabilir veya oyuna başlamak için tıklayabilirsin. Nota düğmesi sadece müziği, hoparlör düğmesi bütün sesleri açıp kapatır. Tarayıcı müziği kendiliğinden durdurursa (telefon araması, başka bir uygulamanın sesi, iOS'un ses bağlamını kesmesi) oyun her saniye kontrol edip müziği yeniden başlatır. Yanınca müzik yavaşça susar. Yeni sefere çıkınca fanfar baştan başlar ve yavaşça yükselir. Ana menünün altında yapımcı olarak Burak Kavran yazar.
 
 Her bölgenin kendi ortam sesi vardır: Kapalıçarşı'da kalabalık uğultusu ve bakır şıngırtısı, Haliç'te dalga, martı ve kereste gıcırtısı, Çinili Avlu'da çeşme ve serçeler, Galata'da kiremitlerin üstünde rüzgâr, Yerebatan'da havuza damlayan su ve uğultu, Lale Bahçesi'nde kuş sesleri. Bölge değişince ortam sesleri birbirine yumuşakça geçer. Müzik de bölgeye göre renk alır: Yerebatan'da sarnıçta yankılanır, Haliç'te açılır.
 
@@ -64,7 +64,7 @@ Sefere Çık dediğinde ekran kararır, kamera Rıza’nın arkasına geçer ve 
 ## Kaynak yapısı
 
 - `src/runner.js` sabit adımlı simülasyonu, şeritleri, engelleri, skor ve çarpışmaları yönetir. Tarayıcıya ve Three.js'e bağımlılığı yoktur.
-- `src/journey.js` bölge sırasını, yükseklikleri, engel sıralarını ve hız eğrisini belirler. `src/architecture.js` ve `src/hazards.js` çevre, eşkıya ve engel modellerini oluşturur.
+- `src/journey.js` menzilleri, menzil açma mesafesini, mühür aralığını, yükseklikleri, engel sıralarını ve hız eğrisini belirler. `src/architecture.js` ve `src/hazards.js` çevre, eşkıya ve engel modellerini oluşturur.
 - `src/ornament.js` Higgsfield ile üretilen görselden hazırlanan `model/istanbul.jpg` içindeki 16 motifi yüzeylere uygular. Tekrarlanan desenlerde fiziksel ölçek sabittir. Uzun yüzeylerin kenarlarında son tekrar kesilir.
 - `src/route.js` 12 metrelik yol parçalarını, 45° ve 90° virajların kademeli eğrilerini ve yerel koordinatları hesaplar. `src/districts.js` çarşı, kıyı, yelkenli, kule ve viraj modellerini oluşturur.
 - `src/world.js`, `art.js` ve `shapes.js` parkuru, prosedürel dokuları, ışıkları ve nesneleri oluşturur.

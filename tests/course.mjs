@@ -11,6 +11,9 @@ const browser = await chromium.launch({
 try {
   const p = await browser.newPage({ viewport: { width: 1040, height: 650 } });
   await p.addInitScript(() => {
+    // Every district open, so the runs can start anywhere.
+    localStorage.setItem('ottoman:open', '6');
+    localStorage.setItem('ottoman:place', '0');
     Date.now = () => 2;
     window.sounds = [];
     const start = AudioBufferSourceNode.prototype.start;

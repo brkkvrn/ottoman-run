@@ -75,9 +75,13 @@ export function action(kind) {
 export function chapter(route, d) {
   return (route.turns.findLast((t) => t.at + 12 <= d)?.id ?? -1) + 1;
 }
+// A run stays in the district it starts in, from the first stone to the
+// last: the bends lead on through the same quarter.
 export function district(sim, d) {
-  return (chapter(sim.route, d) + sim.startDistrict) % districts.length;
+  return sim.startDistrict;
 }
+// Metres to run in a district to open the next one.
+export const UNLOCK_METRES = 800;
 // Two 12 m approaches per district, level deck in between.
 export function elevation(sim, d) {
   const last = sim.route.turns.findLast((t) => t.at + 12 <= d);
@@ -92,6 +96,9 @@ export const laneAt = (o, d) => {
   const t = Math.min(1, Math.max(0, (o.at - d - 4) / 14));
   return o.lane * (1 - 2 * t * t * (3 - 2 * t));
 };
+// Seconds of running between two seals: three seals make a shield, so a
+// shield takes at least half a minute to earn at any speed.
+export const SEAL_GAP = 10;
 export function buildLeg(sim, leg, start, end) {
   const zone = district(sim, start),
     style = districts[zone];
@@ -199,9 +206,15 @@ export function buildLeg(sim, leg, start, end) {
       i++;
     }
   }
-  // One seal per bend. Leave recovery time after a forced action.
+  // A seal at a bend, but at most one every SEAL_GAP seconds of running.
+  // Bends come round faster as the speed climbs; one seal per bend would
+  // hand out a fresh shield every few seconds and let the runner smash
+  // through everything. Leave recovery time after a forced action.
   const sealLane = leg === 0 ? 0 : (leg % 3) - 1;
-  sim.trail(sealLane, end - 2, 3, 2);
-  add('seal', sealLane, end + 5, { height: 1.29 });
-  sim.trail(sealLane, end + 8, 4, 2);
+  if (end - sim.lastSeal >= speedAt(end) * SEAL_GAP) {
+    sim.lastSeal = end;
+    sim.trail(sealLane, end - 2, 3, 2);
+    add('seal', sealLane, end + 5, { height: 1.29 });
+    sim.trail(sealLane, end + 8, 4, 2);
+  } else sim.trail(sealLane, end - 2, 7, 2);
 }

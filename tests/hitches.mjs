@@ -14,6 +14,9 @@ let failed = false;
 try {
   const p = await browser.newPage({ viewport: { width: 1040, height: 650 } });
   await p.addInitScript(() => {
+    // Every district open, so the runs can start anywhere.
+    localStorage.setItem('ottoman:open', '6');
+    localStorage.setItem('ottoman:place', '0');
     const raf = window.requestAnimationFrame.bind(window);
     window.stamps = [];
     window.modes = [];

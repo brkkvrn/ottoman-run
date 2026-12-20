@@ -5,7 +5,7 @@ import { makeHero, runUp, RUN_UP_TIME } from './hero.js';
 import { AudioFX } from './audio.js';
 import { makeBubble } from './bubble.js';
 import { loadHazards } from './hazards.js';
-import { district, districts, action, breakable, pickup, elevation } from './journey.js';
+import { district, districts, action, breakable, pickup, elevation, UNLOCK_METRES } from './journey.js';
 const $ = (id) => document.getElementById(id);
 const stage = $('stage'),
   scene = new T.Scene(),
@@ -48,6 +48,14 @@ try {
   record = Number(localStorage.getItem('ottoman:best')) || 0;
 } catch {}
 $('record').textContent = fmt(record);
+// Districts open one after another: Kapalıçarşı first, the next one after
+// UNLOCK_METRES in the newest open district.
+let opened = 1,
+  openedAt = -Infinity;
+try {
+  opened = Math.min(districts.length, Math.max(1, Number(localStorage.getItem('ottoman:open')) || 1));
+} catch {}
+const locked = (id) => id >= opened;
 const CURSE_REST = 10;
 // Now and then during a run Rıza says one of his two sayings at random.
 const QUIPS = ['quipA', 'quipB'];
@@ -128,7 +136,9 @@ function updateHud() {
   $('spin').classList.toggle('active', simulation.spinHeld && simulation.spin > 0);
   set(
     'shields',
-    simulation.grace
+    simulation.time - openedAt < 3.5 && opened <= districts.length
+      ? '★ ' + districts[opened - 1].name.toLocaleUpperCase('tr-TR') + ' AÇILDI'
+      : simulation.grace
       ? 'KALKAN KURTARDI'
       : simulation.shield
         ? '◆ KALKAN'
@@ -213,6 +223,8 @@ function state(next) {
 }
 function start() {
   if (!loaded || mode === 'intro' || mode === 'play' || mode === 'fall') return;
+  if (locked(simulation.startDistrict)) return;
+  if (mode === 'menu') remember(simulation.startDistrict);
   audio.wake();
   if (mode !== 'pause') {
     audio.stopLines();
@@ -220,6 +232,7 @@ function start() {
     acc = 0;
     impact = 0;
     recordCalled = false;
+    openedAt = -Infinity;
     cursedAt = -Infinity;
     nextQuip = quipDelay(true);
   }
@@ -261,11 +274,42 @@ $('spin').oncontextmenu = (e) => e.preventDefault();
 $('spin').onclick = (e) => {
   if (!e.detail && mode === 'play') simulation.input('spin');
 };
+function showPlace(id) {
+  $('placeName').textContent = (locked(id) ? '🔒 ' : '') + districts[id].name;
+  $('placeLabel').textContent = locked(id)
+    ? 'KİLİTLİ · ÖNCEKİ MENZİLDE ' + UNLOCK_METRES + ' M KOŞ'
+    : 'MENZİL ' + (id + 1) + ' / ' + districts.length;
+  $('start').disabled = locked(id);
+}
 function select(delta) {
   if (!loaded || mode !== 'menu') return;
   const id = (simulation.startDistrict + delta + districts.length) % districts.length;
   simulation.reset(Date.now(), id);
-  $('placeName').textContent = districts[id].name;
+  showPlace(id);
+}
+// The menu opens on the district played last, or on one just opened.
+let place = opened - 1;
+try {
+  const saved = localStorage.getItem('ottoman:place');
+  if (saved !== null && !locked(Number(saved))) place = Number(saved);
+} catch {}
+simulation.reset(Date.now(), place);
+showPlace(place);
+const remember = (id) => {
+  try {
+    localStorage.setItem('ottoman:place', id);
+  } catch {}
+};
+function unlockCheck() {
+  const id = simulation.startDistrict;
+  if (id !== opened - 1 || opened >= districts.length || simulation.metres < UNLOCK_METRES) return;
+  opened++;
+  openedAt = simulation.time;
+  try {
+    localStorage.setItem('ottoman:open', opened);
+  } catch {}
+  remember(opened - 1);
+  audio.flourish();
 }
 $('next').onclick = () => select(1);
 $('prev').onclick = () => select(-1);
@@ -512,6 +556,7 @@ function draw(now) {
   const dt = Math.min(elapsed, 0.1);
   old = now;
   const here = district(simulation, simulation.distance);
+  audio.keepMusic(mode);
   if (mode !== 'pause' && mode !== 'end') {
     time += dt;
     if (mode === 'intro') openingShot(elapsed);
@@ -521,6 +566,7 @@ function draw(now) {
         simulation.step(STEP);
         acc -= STEP;
       }
+      unlockCheck();
       // Announce a new best once per run, the moment it is passed.
       if (!recordCalled && record > 0 && simulation.score > record) {
         recordCalled = true;

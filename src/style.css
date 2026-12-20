@@ -945,3 +945,8 @@ h2 {
   margin-top: 1.1em;
 }
 
+/* A district still locked: the start button waits. */
+#start:disabled {
+  filter: grayscale(0.85) brightness(0.75);
+  cursor: not-allowed;
+}

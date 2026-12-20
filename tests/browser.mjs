@@ -44,6 +44,9 @@ try {
   assert.equal(await p.locator('#error').isVisible(), false);
   if (!process.argv.includes('--home')) {
     await p.click('#next');
+    // A fresh player has only Kapalıçarşı open.
+    assert.equal(await p.locator('#placeName').textContent(), '🔒 Haliç Tersanesi');
+    assert(await p.locator('#start').isDisabled());
     // The menu plays Palace Courtyard; the fanfare waits for the run.
     await p.waitForFunction(() => document.querySelector('#lobby').currentTime > 0.1);
     assert(await p.locator('#fanfare').evaluate((a) => a.paused));

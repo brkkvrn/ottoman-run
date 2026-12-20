@@ -19,6 +19,7 @@ export class Runner {
   reset(seed = Date.now(), startDistrict = this.startDistrict ?? 0) {
     this.startDistrict = startDistrict;
     this.seals = 0;
+    this.lastSeal = -Infinity;
     this.shield = false;
     this.grace = 0;
     this.spin = 0;

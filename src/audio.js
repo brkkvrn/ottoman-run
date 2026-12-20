@@ -44,11 +44,18 @@ export class AudioFX {
     }
     const song = mode === 'menu' && this.lobby ? this.lobby : track;
     for (const other of this.songs())
-      if (other !== song && !other.paused) {
+      if (other !== song && !other.paused && !other.leaving) {
         // Hand over: the old song fades out while the new one fades in.
-        this.fadeTo(other, 0, 900, () => other.pause());
+        // Only once: a second call during the fade must not restart the
+        // new song again.
+        other.leaving = true;
+        this.fadeTo(other, 0, 900, () => {
+          other.leaving = false;
+          other.pause();
+        });
         song.fresh = true;
       }
+    song.leaving = false;
     const target = this.lines ? 0.23 : mode === 'menu' || mode === 'intro' ? 0.75 : 1;
     if (this.silenced || song.fresh) {
       this.silenced = false;
@@ -63,6 +70,33 @@ export class AudioFX {
       song.volume = target;
       song.play().catch(() => this.indicate());
     } else if (song.volume !== target) this.fadeTo(song, target, target === 0.23 ? 90 : 430);
+  }
+  // Checked once a second while the game draws. A browser can pause the
+  // music on its own (a phone call or another app taking the audio, the
+  // audio context being interrupted on iOS, a stalled media element), and
+  // nothing else would start it again until the next screen change.
+  keepMusic(mode) {
+    const now = performance.now();
+    if (now - (this.watched ?? 0) < 1000) return;
+    this.watched = now;
+    if (!this.track || this.silenced || mode === 'fall' || mode === 'end' || mode === 'pause') return;
+    if (!this.enabled || !this.musicEnabled || document.hidden) return;
+    if (this.ctx && this.ctx.state !== 'running') this.ctx.resume().catch(() => {});
+    const song = mode === 'menu' && this.lobby ? this.lobby : this.track;
+    if (song.paused) {
+      if (song.leaving) return;
+      song.play().catch(() => {});
+      this.stalled = null;
+      return;
+    }
+    // Playing but not moving for three checks in a row: nudge it.
+    if (this.stalled && this.stalled.song === song && this.stalled.at === song.currentTime) {
+      if (++this.stalled.count >= 3) {
+        song.currentTime = (song.currentTime + 0.05) % (song.duration || 1);
+        song.play().catch(() => {});
+        this.stalled = null;
+      }
+    } else this.stalled = { song, at: song.currentTime, count: 0 };
   }
   fadeTo(el, target, ms, done) {
     clearInterval(el.fade);
