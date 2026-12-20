@@ -15,7 +15,9 @@ try {
     window.sounds = [];
     const start = AudioBufferSourceNode.prototype.start;
     AudioBufferSourceNode.prototype.start = function (...args) {
-      window.sounds.push(Math.round(this.buffer.duration * 1000));
+      // Footsteps and davul strokes (0.6 s or less) and the looping district
+      // ambience run all the time; record the lines and effects only.
+      if (!(this.loop && this.buffer.duration > 5) && this.buffer.duration > 0.6) window.sounds.push(Math.round(this.buffer.duration * 1000));
       if (Math.round(this.buffer.duration * 1000) === 1920 && this.loop)
         throw Error('Spin shout must not loop');
       return start.apply(this, args);

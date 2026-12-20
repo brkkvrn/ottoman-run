@@ -10,10 +10,12 @@ const js = await build({
     contents: `
     import * as T from 'three';
     import {world} from './src/world.js';
+    import {loadHazards} from './src/hazards.js';
     import {makeHero} from './src/hero.js';
     import {CONTACT_TRAVEL} from './src/motion.js';
     import {Runner} from './src/runner.js';
     window.check=async()=>{
+      await loadHazards();
       const scene=new T.Scene(),env=world(scene),pose=await makeHero(scene);
       const cam=new T.PerspectiveCamera(55,1,.1,120)
       const ray=new T.Raycaster(),down=new T.Vector3(0,-1,0)

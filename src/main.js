@@ -4,6 +4,7 @@ import { world } from './world.js';
 import { makeHero, runUp, RUN_UP_TIME } from './hero.js';
 import { AudioFX } from './audio.js';
 import { makeBubble } from './bubble.js';
+import { loadHazards } from './hazards.js';
 import { district, districts, action, breakable, pickup, elevation } from './journey.js';
 const $ = (id) => document.getElementById(id);
 const stage = $('stage'),
@@ -53,6 +54,7 @@ const QUIPS = ['quipA', 'quipB'];
 const quipDelay = (first) => (first ? 25 : 30) + Math.random() * (first ? 15 : 20);
 let nextQuip = quipDelay(true),
   lastQuip;
+let lastStride = 0;
 let shoutedDuringHold = false,
   cursedThisSpin = false,
   cursedAt = -Infinity,
@@ -509,6 +511,7 @@ function draw(now) {
   const elapsed = Math.max(0, (now - old) / 1000);
   const dt = Math.min(elapsed, 0.1);
   old = now;
+  const here = district(simulation, simulation.distance);
   if (mode !== 'pause' && mode !== 'end') {
     time += dt;
     if (mode === 'intro') openingShot(elapsed);
@@ -522,6 +525,7 @@ function draw(now) {
       if (!recordCalled && record > 0 && simulation.score > record) {
         recordCalled = true;
         audio.shout('record');
+        audio.flourish();
       }
       if (simulation.time >= nextQuip) {
         if (audio.quiet()) {
@@ -531,6 +535,13 @@ function draw(now) {
           nextQuip = simulation.time + quipDelay(false);
         } else nextQuip = simulation.time + 1.5;
       }
+      // Footfalls land twice per stride cycle, at the same phase hero.js
+      // uses to plant each foot.
+      const stride = Math.floor((simulation.distance * 0.54 + simulation.time * 6 - 0.33) / Math.PI);
+      const grounded = simulation.y < 0.02 && !simulation.slide && !simulation.falling && !simulation.dead;
+      if (stride !== lastStride && grounded) audio.footstep(here);
+      lastStride = stride;
+      audio.drums(simulation.speed * 3.6);
       updateHud();
     } else if (mode === 'fall') {
       impact = clamp(impact + dt * (simulation.falling ? 1.09 : 1.85));
@@ -546,12 +557,16 @@ function draw(now) {
       $('flash').style.opacity = Math.max(0, 1 - 2 * impact);
       if (impact >= 1) state('end');
     }
+    audio.ambience(here, mode === 'play' || mode === 'intro');
     if (mode === 'menu') settleTurn(dt);
     const homeX = camera();
     pose(simulation, dt, time, front, homeX, impact, mode === 'intro' && !front ? INTRO - introTime : 0);
     bubble.update(mode === 'menu' && audio.speaking('menu'), dt, time, { x: homeX, y: 2.15, z: 0 }, cam);
     env.draw(simulation, time, dt, front, cam);
-  } else camera();
+  } else {
+    camera();
+    audio.ambience(here, false);
+  }
   renderer.render(scene, cam);
   requestAnimationFrame(draw);
 }
@@ -595,7 +610,7 @@ async function warmInterface() {
 const nextTask = () => new Promise((done) => setTimeout(done, 0));
 async function load() {
   const jobs = env.stock(),
-    total = jobs.length + 4;
+    total = jobs.length + 5;
   let done = 0;
   const step = async (text) => {
     window.loading?.(0.5 + (0.5 * done++) / total, text);
@@ -603,6 +618,8 @@ async function load() {
   };
   await step('Pala Rıza kuşanıyor');
   pose = await makeHero(scene);
+  await step('Eşkıyalar pusuya yatıyor');
+  await loadHazards();
   // The balloon paints its words with the page fonts, so wait for them.
   await Promise.all(['900 150px Cinzel', '600 128px Barlow'].map((f) => document.fonts.load(f)));
   bubble = makeBubble(scene);

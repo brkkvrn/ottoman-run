@@ -8,6 +8,9 @@ import menuLine from '../audio/anamenupala.mp3';
 import quipA from '../audio/senisteben.mp3';
 import quipB from '../audio/fermanpadisahindir.mp3';
 import { effectSamples } from './effects.js';
+import { ambience, footstep, stroke, mehter, FLOORS, ROOMS, BEAT, FIRST_BEAT } from './soundscape.js';
+// Hicaz on D: the coin streak climbs this scale one note per coin.
+const HICAZ = [0, 1, 4, 5, 7, 8, 10, 12, 13, 16, 17, 19, 20, 22, 24].map((k) => 587.33 * 2 ** (k / 12));
 
 export class AudioFX {
   enabled = true;
@@ -78,7 +81,13 @@ export class AudioFX {
       this.out = this.ctx.createGain();
       this.out.connect(this.ctx.destination);
     }
-    if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+    if (this.ctx.state === 'suspended')
+      this.ctx
+        .resume()
+        .then(() => this.routeMusic())
+        .catch(() => {});
+    else this.routeMusic();
+    this.prepareScape();
     this.decodeCalls();
   }
   decodeCalls() {
@@ -109,11 +118,140 @@ export class AudioFX {
         this.out.connect(this.ctx.destination);
       }
       for (const action of ['spin', 'strike', 'smash']) this.effect(action);
+      this.prepareScape();
       this.decodeCalls();
       this.prepareLines();
       await Promise.all([...this.calls.values(), this.clips]);
     } catch (e) {
       console.warn('Sesler önceden hazırlanamadı', e);
+    }
+  }
+  buffer(pcm) {
+    const buffer = this.ctx.createBuffer(2, pcm[0].length, this.ctx.sampleRate);
+    pcm.forEach((samples, i) => buffer.copyToChannel(samples, i));
+    return buffer;
+  }
+  prepareScape() {
+    if (this.scape) return;
+    const rate = this.ctx.sampleRate;
+    this.scape = {
+      rooms: FLOORS.map((_, id) => this.buffer(ambience(id, rate))),
+      steps: FLOORS.map((floor) => [0, 1, 2].map((v) => this.buffer(footstep(floor, v, rate)))),
+      strokes: Object.fromEntries(['düm', 'tek', 'zil'].map((k) => [k, this.buffer(stroke(k, rate))])),
+      mehter: this.buffer(mehter(rate)),
+      hall: this.ctx.createBuffer(2, Math.round(rate * 2.6), rate),
+    };
+    // Impulse response of the hall the music echoes in, built here rather
+    // than on the first tap.
+    for (let c = 0; c < 2; c++) {
+      const x = this.scape.hall.getChannelData(c);
+      for (let i = 0; i < x.length; i++) x[i] = (Math.random() * 2 - 1) * Math.exp((-i / rate) * 2.4);
+    }
+    // Ambience and davul each get their own level.
+    this.bed = this.ctx.createGain();
+    this.bed.gain.value = 0;
+    this.bed.connect(this.out);
+    this.drumBus = this.ctx.createGain();
+    this.drumBus.connect(this.out);
+  }
+  one(buffer, volume = 1, rate = 1, at = 0, bus = this.out) {
+    const source = this.ctx.createBufferSource(),
+      gain = this.ctx.createGain();
+    source.buffer = buffer;
+    source.playbackRate.value = rate;
+    gain.gain.value = volume;
+    source.connect(gain).connect(bus);
+    source.start(at || this.ctx.currentTime);
+    return source;
+  }
+  // The district's ambience loops under the run; a new district crossfades in.
+  ambience(id, on) {
+    if (!this.scape || !this.ctx) return;
+    const now = this.ctx.currentTime,
+      audible = on && this.enabled;
+    if (audible !== this.bedOn) {
+      this.bedOn = audible;
+      this.bed.gain.setTargetAtTime(audible ? 0.2 : 0, now, audible ? 0.6 : 0.25);
+    }
+    if (!on || id === this.roomId) return;
+    this.roomId = id;
+    if (this.roomLoop) {
+      const { source, gain } = this.roomLoop;
+      gain.gain.setTargetAtTime(0, now, 0.7);
+      source.stop(now + 4);
+    }
+    const gain = this.ctx.createGain(),
+      source = this.ctx.createBufferSource();
+    source.buffer = this.scape.rooms[id];
+    source.loop = true;
+    gain.gain.setValueAtTime(0, now);
+    gain.gain.setTargetAtTime(1, now, 0.7);
+    source.connect(gain).connect(this.bed);
+    source.start(now, Math.random() * source.buffer.duration);
+    this.roomLoop = { source, gain };
+    // The music takes on the room too: the cistern echoes, the harbour opens up.
+    if (this.wet) {
+      this.wet.gain.setTargetAtTime(ROOMS[id].wet, now, 0.8);
+      this.tone.frequency.setTargetAtTime(ROOMS[id].cutoff, now, 0.8);
+    }
+  }
+  footstep(id) {
+    if (!this.scape || !this.enabled || this.ctx.state !== 'running') return;
+    const set = this.scape.steps[id];
+    this.one(set[Math.floor(Math.random() * set.length)], 0.3 + 0.12 * Math.random(), 0.92 + 0.16 * Math.random());
+  }
+  flourish() {
+    if (this.scape && this.enabled && this.ctx.state === 'running') this.one(this.scape.mehter, 0.75);
+  }
+  // Route the fanfare through Web Audio so districts can colour it. Only
+  // after a gesture: a suspended context would silence the element.
+  routeMusic() {
+    if (this.musicSource || !this.track || !this.scape || this.ctx.state !== 'running') return;
+    const ctx = this.ctx;
+    this.musicSource = ctx.createMediaElementSource(this.track);
+    this.tone = ctx.createBiquadFilter();
+    this.tone.type = 'lowpass';
+    this.tone.frequency.value = 17000;
+    this.wet = ctx.createGain();
+    this.wet.gain.value = 0.06;
+    const hall = ctx.createConvolver();
+    hall.buffer = this.scape.hall;
+    this.musicSource.connect(this.tone);
+    this.tone.connect(this.out);
+    this.tone.connect(this.wet).connect(hall).connect(this.out);
+  }
+  // As the run speeds up a davul joins the fanfare on its beat: düm from
+  // 45 km/h, tek between the beats from 90, a zil splash from 140.
+  drums(kmh) {
+    const track = this.track;
+    if (!this.scape || !this.enabled || this.ctx?.state !== 'running' || !track || track.paused || this.lines) {
+      this.nextBeat = null;
+      return;
+    }
+    const level = (from, span) => Math.min(1, Math.max(0, (kmh - from) / span));
+    const dum = level(45, 55),
+      tek = level(90, 60),
+      zil = level(140, 80);
+    if (!dum) return (this.nextBeat = null);
+    const now = this.ctx.currentTime,
+      song = track.currentTime;
+    // Half-beat grid in song time; rebuild it after a seek or the loop wraps.
+    const grid = (k) => FIRST_BEAT + (k * BEAT) / 2;
+    if (this.nextBeat == null || song < this.songAt - 0.05 || grid(this.nextBeat) < song - 0.3)
+      this.nextBeat = Math.ceil(((song - FIRST_BEAT) * 2) / BEAT);
+    this.songAt = song;
+    const fade = track.volume;
+    while (grid(this.nextBeat) < song + 0.18) {
+      const at = grid(this.nextBeat);
+      if (at > track.duration - 0.05) break;
+      const when = now + (at - song) / (track.playbackRate || 1);
+      if (when >= now) {
+        const k = this.nextBeat;
+        if (k % 2 === 0) this.one(this.scape.strokes['düm'], 0.55 * dum * fade, 1, when, this.drumBus);
+        else if (tek) this.one(this.scape.strokes.tek, 0.3 * tek * fade, 1, when, this.drumBus);
+        if (zil && k % 4 === 2) this.one(this.scape.strokes.zil, 0.22 * zil * fade, 1, when, this.drumBus);
+      }
+      this.nextBeat++;
     }
   }
   effect(action) {
@@ -248,6 +386,10 @@ export class AudioFX {
       for (let i = 0; i < 8; i++) tone(105 + i * 26, 510 + i * 39, 0.15, 0.042, 'sine', i * 0.023);
     if (action === 'jump') tone(210, 760, 0.28, 0.12, 'triangle');
     if (action === 'seal') [660, 880, 1320].forEach((f, i) => tone(f, f, 0.32, 0.07, 'sine', i * 0.075));
+    if (action === 'seal' && this.scape) {
+      this.one(this.scape.strokes['düm'], 0.7);
+      this.one(this.scape.strokes.zil, 0.3, 1, ctx.currentTime + 0.15);
+    }
     if (action === 'save') tone(1200, 165, 0.44, 0.13, 'triangle');
     if (action === 'turn') {
       tone(494, 659, 0.13, 0.09, 'triangle');
@@ -260,8 +402,13 @@ export class AudioFX {
       tone(95, 35, 0.36, 0.13, 'sawtooth');
     }
     if (action === 'coin') {
-      tone(988, 988, 0.18, 0.095);
-      tone(1480, 1480, 0.23, 0.072, 'sine', 0.065);
+      // A streak of coins climbs the Hicaz scale; a pause starts it over.
+      if (ctx.currentTime - (this.coinAt ?? -9) > 1.6) this.coinRun = 0;
+      this.coinAt = ctx.currentTime;
+      const f = HICAZ[Math.min(this.coinRun++, HICAZ.length - 1)];
+      tone(f, f, 0.2, 0.09, 'triangle');
+      tone(f * 2, f * 2, 0.16, 0.04, 'sine', 0.035);
+      if (this.coinRun > HICAZ.length) tone(f * 3, f * 3, 0.12, 0.025, 'sine', 0.07);
     }
   }
 }

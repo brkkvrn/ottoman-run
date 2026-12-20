@@ -1,3 +1,5 @@
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import bandit from '../model/KaraEskiya.glb';
 import { T, group, box, ball, cyl, disc, ring, bake, shadow, line } from './shapes.js';
 import { oak, lime, brass, lapis, jade, ruby, plank, panel, mosaic, fountain } from './ornament.js';
 import { action } from './journey.js';
@@ -106,32 +108,24 @@ function overhead(g, kind, w) {
     }
   }
 }
+// Kara Eşkıya, modelled from the Higgsfield turnaround sheet
+// (model/eskiya/build.py). Decoded once while the game loads.
+let raiderMesh;
+export async function loadHazards() {
+  const { scene } = await new GLTFLoader().parseAsync(bandit.buffer, '');
+  scene.traverse((m) => {
+    if (!m.isMesh) return;
+    // Lit like Pala Rıza so both read the same under the district light.
+    m.material.color.setScalar(0.79);
+    m.material.emissiveMap = m.material.map;
+    m.material.emissive.setScalar(0.29);
+    m.material.map.anisotropy = 4;
+    m.castShadow = false;
+    raiderMesh = m;
+  });
+}
 function raider(g) {
-  // Turban, waistcoat, tied sash and curved boots.
-  const cloth = 0x362447,
-    skin = 0xbc6943;
-  for (const s of [-1, 1]) {
-    ball(g, cloth, 0.24 * s, 0.51, 0, 0.27, 0.42, 0.33, 10);
-    ball(g, oak, 0.26 * s, 0.15, 0.11, 0.19, 0.14, 0.33, 9);
-    ball(g, brass, 0.26 * s, 0.18, 0.39, 0.09, 0.11, 0.1, 7);
-    ball(g, ruby, 0.52 * s, 1.32, 0, 0.23, 0.35, 0.24, 10).rotation.z = s * 0.58;
-    ball(g, skin, 0.61 * s, 1.14, 0.25, 0.177, 0.19, 0.22, 10);
-    cyl(g, brass, 0.63 * s, 1.15, 0.14, 0.176, 0.18, 0.14, 10).rotation.x = 1.1;
-  }
-  cyl(g, cloth, 0, 1.16, 0, 0.48, 0.33, 0.77, 12);
-  cyl(g, brass, 0, 0.92, 0, 0.41, 0.42, 0.2, 12);
-  panel(g, 1, 0, 1.29, 0.44, 0.46, 0.46);
-  ball(g, skin, 0, 1.91, 0, 0.45, 0.49, 0.45, 14);
-  ball(g, cloth, 0, 1.76, 0.06, 0.46, 0.29, 0.47, 14);
-  for (const s of [-1, 1]) {
-    ball(g, 0xffedc0, 0.163 * s, 1.99, 0.413, 0.117, 0.087, 0.05, 8);
-    ball(g, 0x231626, 0.152 * s, 1.989, 0.46, 0.041, 0.063, 0.024, 8);
-    box(g, oak, 0.17 * s, 2.063, 0.45, 0.268, 0.067, 0.048).rotation.z = 0.32 * s;
-    ball(g, ruby, 0, 2.3, 0, 0.54, 0.184, 0.516, 14).rotation.z = 0.3 * s;
-  }
-  cyl(g, cloth, 0, 2.43, 0, 0.29, 0.43, 0.25, 12);
-  disc(g, brass, 0, 2.26, 0.535, 0.106, 0.05, 10);
-  ball(g, ruby, 0.26, 2.57, 0, 0.084, 0.32, 0.12, 8).rotation.z = -0.64;
+  g.add(raiderMesh.clone());
 }
 function cannon(g) {
   for (const s of [-1, 1]) {
@@ -244,7 +238,7 @@ export function hazard(kind, wide = false) {
       box(g, brass, s * 0.47, 0.54, 0.685, 0.163, 0.19, 0.033);
     }
   } else throw Error(kind);
-  bake(g);
+  if (kind !== 'raider') bake(g);
   if (kind !== 'gap' && kind !== 'seal') shadow(model, 0, 0, w + 0.45, 1.98, 0.68);
   return model;
 }

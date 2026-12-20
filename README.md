@@ -30,6 +30,12 @@ Hücumla savrulan eşkıya ve kırılan sandık sesleri sentezlenir. Vuruşta ö
 
 Welcome Fanfare menüde %75, koşuda %100 seviyesinde döngü halinde çalar. Açılışta iki replik boyunca müzik geçici olarak %23’e iner. Tarayıcı ilk açılışta otomatik çalmayı engellerse nota düğmesine dokunabilir veya oyuna başlamak için tıklayabilirsin. Nota düğmesi sadece müziği, hoparlör düğmesi bütün sesleri açıp kapatır. Yanınca müzik yavaşça susar. Yeni sefere çıkınca fanfar baştan başlar ve yavaşça yükselir.
 
+Her bölgenin kendi ortam sesi vardır: Kapalıçarşı'da kalabalık uğultusu ve bakır şıngırtısı, Haliç'te dalga, martı ve kereste gıcırtısı, Çinili Avlu'da çeşme ve serçeler, Galata'da kiremitlerin üstünde rüzgâr, Yerebatan'da havuza damlayan su ve uğultu, Lale Bahçesi'nde kuş sesleri. Bölge değişince ortam sesleri birbirine yumuşakça geçer. Müzik de bölgeye göre renk alır: Yerebatan'da sarnıçta yankılanır, Haliç'te açılır.
+
+Ayak sesleri zemine göre değişir: çarşıda taş, tersanede tahta, avluda çini, Galata'da kiremit, sarnıçta ıslak taş, bahçede çakıl. Hız arttıkça fanfarın vuruşuna oturan bir davul katılır: 45 km/sa'ten itibaren düm, 90 km/sa'ten itibaren aralara tek, 140 km/sa'ten sonra zil. Arka arkaya toplanan her akçe Hicaz makamında bir nota yükselir, 1,6 saniye ara verince seri baştan başlar. Rekor kırılınca kös, nakkare ve zilden oluşan bir mehter vuruşu, mühür alınca bir kös ve zil duyulur.
+
+Bu seslerin hepsi `src/soundscape.js` içinde yükleme ekranı sırasında sentezlenir; ses dosyası eklemez. Davulun zamanlaması fanfarın ölçülen vuruşuna dayanır: periyot 0,5516 s, ilk vuruş 0,264 s.
+
 Lale Bahçesi'nin kenarlarında çiçek açmış erguvanlar ve selviler durur. `src/trees.js` ikisini de üretir: erguvanın çatallanan gövdesi ve pembe çiçek kümeleri, selvinin ise üst üste binen ince yaprak katmanları vardır. Şeritteki selvi engeli de aynı modeli kullanır.
 
 Ana ekrana eklendiğinde Pala Rıza'nın yüzü ikon olarak görünür (`apple-touch-icon.png`, `icons/`, `manifest.webmanifest`). Bu dosyaların oyunla aynı klasörde yayınlanması gerekir.
@@ -48,6 +54,13 @@ Sefere Çık dediğinde ekran kararır, kamera Rıza’nın arkasına geçer ve 
 - Sağ ve sol köprücük, el ve ön ayak kemikleri ayrı hareket eder. Parmaklar el kemiğine bağlıdır. Kumaş iskeletle hareket eder, ayrı bir kumaş simülasyonu yoktur.
 - Modelin bakış yönü +Z, yukarı ekseni +Y'dir. Oyun karakteri −Z yönüne çevirir. Başka bir motor için GLB dosyasını kendi glTF içe aktarıcısıyla alıp hareketleri oyun durumlarına bağla.
 
+## Kara Eşkıya
+
+- Şeritteki eşkıyalar `model/KaraEskiya.glb` modelidir: 14.000 üçgen, gömülü 2048 piksel genişliğinde JPEG doku, iskeletsiz.
+- Model `konseptler/dusman-kara-eskiya.png` görünüş sayfasından (Higgsfield, Seedream 5.5) üretilir. Sayfa önden, soldan, sağdan ve arkadan dört görünüş içerir. İkinci seçenek `konseptler/dusman-kara-eskiya-2.png` dosyasındadır.
+- `model/eskiya/masks.py` figürleri stüdyo fonundan ayırır. `model/eskiya/build.py` siluetlerden hacmi oyar, her yatay kesiti yuvarlar ve kolları omza kadar ayrı izler. Yüzeyi çıkarır, sadeleştirir ve her doku pikselini onu gören görünüşlerden açıya göre karıştırarak boyar.
+- Yeniden üretmek için önce Python paketlerini kur: `pip install numpy scipy opencv-python scikit-image fast-simplification`. Sonra `python model/eskiya/build.py konseptler/dusman-kara-eskiya.png model/KaraEskiya.glb` çalıştır. `node model/eskiya/preview.mjs model/KaraEskiya.glb .checks/eskiya.png` beş açıdan önizleme çizer.
+
 ## Kaynak yapısı
 
 - `src/runner.js` sabit adımlı simülasyonu, şeritleri, engelleri, skor ve çarpışmaları yönetir. Tarayıcıya ve Three.js'e bağımlılığı yoktur.
@@ -56,7 +69,7 @@ Sefere Çık dediğinde ekran kararır, kamera Rıza’nın arkasına geçer ve 
 - `src/route.js` 12 metrelik yol parçalarını, 45° ve 90° virajların kademeli eğrilerini ve yerel koordinatları hesaplar. `src/districts.js` çarşı, kıyı, yelkenli, kule ve viraj modellerini oluşturur.
 - `src/world.js`, `art.js` ve `shapes.js` parkuru, prosedürel dokuları, ışıkları ve nesneleri oluşturur.
 - `src/motion.js` hem GLB kliplerini hem dinamik oyun hareketlerini üretir. Yere basışta çarığın ön bölümü kaldırım taşını izler. Ayak havadayken uyluk, diz ve ayak açıları ara karelerle hesaplanır. `src/hero.js` koşu evresini simülasyonun zamanı ve mesafesinden hesaplar.
-- `src/main.js` girişleri, kamerayı ve oyun akışını yönetir. `src/audio.js` Web Audio ile efektleri ve replikleri çalar. `build.mjs` müziği, açılış repliklerini ve hücum nidasını `audio` klasöründen oyun HTML'ine gömer.
+- `src/main.js` girişleri, kamerayı ve oyun akışını yönetir. `src/audio.js` Web Audio ile efektleri ve replikleri çalar; ortam sesleri, adımlar, davul ve mehter `src/soundscape.js` içinde sentezlenir. `build.mjs` müziği, açılış repliklerini ve hücum nidasını `audio` klasöründen oyun HTML'ine gömer.
 - `src/page.html` ve `src/style.css` arayüz kaynaklarıdır. Derlenmiş HTML dosyalarının üzerine her derlemede yeniden yazılır.
 
 ## Geliştirme

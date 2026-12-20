@@ -19,7 +19,8 @@ try {
     window.dialogue = [];
     const play = AudioBufferSourceNode.prototype.start;
     AudioBufferSourceNode.prototype.start = function (at, ...rest) {
-      if (this.buffer.duration > 1) window.dialogue.push({ at, duration: this.buffer.duration });
+      // Skip the district ambience loop: only one-shot lines count.
+      if (this.buffer.duration > 1 && !this.loop) window.dialogue.push({ at, duration: this.buffer.duration });
       return play.call(this, at, ...rest);
     };
   });
