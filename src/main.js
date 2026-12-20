@@ -276,27 +276,31 @@ function showPlace(id) {
   $('placeLabel').textContent = locked(id) ? t('locked', UNLOCK_METRES) : t('place', id + 1, districts.length);
   $('start').disabled = locked(id);
 }
-// Changing district dims the scene behind a soft veil, builds the new
-// district while it is hidden and fades it back in. Taps during the fade
-// queue up and land on the right district.
-let target = null,
-  swapTimer = 0;
+// Changing district slides the views: a snapshot of the old district moves
+// away and fades while the new one, already built, slides in from the
+// other side.
 function select(delta) {
   if (!loaded || mode !== 'menu') return;
-  target = ((target ?? simulation.startDistrict) + delta + districts.length) % districts.length;
-  $('start').disabled = true;
-  $('swap').classList.add('on');
-  $('select').classList.add('swapping');
-  clearTimeout(swapTimer);
-  swapTimer = setTimeout(() => {
-    const id = target;
-    target = null;
-    simulation.reset(Date.now(), id);
-    showPlace(id);
-    $('select').classList.remove('swapping');
-    // Let the new district draw a few frames before the veil lifts.
-    swapTimer = setTimeout(() => $('swap').classList.remove('on'), 80);
-  }, 270);
+  const id = (simulation.startDistrict + delta + districts.length) % districts.length;
+  const shot = $('swap'),
+    view = renderer.domElement;
+  renderer.render(scene, cam);
+  shot.width = view.width;
+  shot.height = view.height;
+  shot.getContext('2d').drawImage(view, 0, 0);
+  for (const el of [shot, view]) el.style.transition = 'none';
+  shot.style.opacity = 1;
+  shot.style.transform = 'none';
+  view.style.transform = 'translateX(' + delta * 38 + '%)';
+  simulation.reset(Date.now(), id);
+  showPlace(id);
+  shot.getBoundingClientRect();
+  const ease = '0.55s cubic-bezier(0.3, 0.7, 0.2, 1)';
+  shot.style.transition = 'transform ' + ease + ', opacity 0.45s ease-out';
+  view.style.transition = 'transform ' + ease;
+  shot.style.transform = 'translateX(' + -delta * 45 + '%)';
+  shot.style.opacity = 0;
+  view.style.transform = 'none';
 }
 // The menu opens on the district played last, or on one just opened.
 let place = opened - 1;
@@ -355,7 +359,7 @@ if (audio.track) {
   };
   audio.music(mode);
   // Some browsers require a gesture before audible playback.
-  for (const event of ['click', 'keydown'])
+  for (const event of ['pointerdown', 'touchend', 'click', 'keydown'])
     window.addEventListener(event, (e) => {
       if (mode === 'menu' && (audio.lobby || audio.track).paused && !e.target.closest?.('#sound,#music,#start'))
         audio.music(mode);
@@ -502,7 +506,7 @@ let lastTip = 'tipDodge';
 function language() {
   applyText();
   $('lang').querySelector('b').textContent = lang.toUpperCase();
-  showPlace(target ?? simulation.startDistrict);
+  showPlace(simulation.startDistrict);
   $('sound').setAttribute('aria-label', audio.enabled ? t('soundOff') : t('soundOn'));
   if (audio.track) audio.indicate();
   $('tip').textContent = t(lastTip);

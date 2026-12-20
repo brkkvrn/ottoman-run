@@ -64,6 +64,7 @@ export class AudioFX {
       clearInterval(song.fade);
       song.currentTime = 0;
       song.volume = 0;
+      song.raised = performance.now();
       song.play().catch(() => this.indicate());
       this.fadeTo(song, target, 1600);
     } else if (song.paused) {
@@ -80,8 +81,10 @@ export class AudioFX {
     const now = performance.now();
     if (now - (this.watched ?? 0) < 1000) return;
     this.watched = now;
-    if (!this.track || this.silenced || mode === 'fall' || mode === 'end' || mode === 'pause') return;
+    if (!this.track || mode === 'fall' || mode === 'end' || mode === 'pause') return;
     if (!this.enabled || !this.musicEnabled || document.hidden) return;
+    // A run under way must never stay silenced after a restart.
+    if (this.silenced) return this.music(mode);
     if (this.ctx && this.ctx.state !== 'running') this.ctx.resume().catch(() => {});
     const song = mode === 'menu' && this.lobby ? this.lobby : this.track;
     if (song.paused) {
@@ -90,9 +93,15 @@ export class AudioFX {
       this.stalled = null;
       return;
     }
-    // Playing but not moving for three checks in a row: nudge it.
+    // Left quiet by a fade that was cut short: bring it back up.
+    const target = this.lines ? 0.23 : mode === 'menu' || mode === 'intro' ? 0.75 : 1;
+    if (!song.leaving && song.volume < target * 0.5 && performance.now() - (song.raised ?? 0) > 2500) {
+      song.raised = performance.now();
+      this.fadeTo(song, target, 600);
+    }
+    // Playing but not moving for two checks in a row: nudge it.
     if (this.stalled && this.stalled.song === song && this.stalled.at === song.currentTime) {
-      if (++this.stalled.count >= 3) {
+      if (++this.stalled.count >= 2) {
         song.currentTime = (song.currentTime + 0.05) % (song.duration || 1);
         song.play().catch(() => {});
         this.stalled = null;
@@ -114,7 +123,9 @@ export class AudioFX {
   }
   // On while it plays, and also while it waits silenced for the next run.
   musicOn() {
-    return this.songs().some((el) => !el.paused) || (this.silenced && this.enabled && this.musicEnabled);
+    // Also on while the browser still waits for the first tap to let the
+    // menu song start: the player has not turned it off.
+    return this.songs().some((el) => !el.paused) || (this.enabled && this.musicEnabled);
   }
   indicate() {
     const button = document.getElementById('music');

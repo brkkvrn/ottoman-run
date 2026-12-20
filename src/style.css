@@ -985,30 +985,6 @@ h2 {
   }
 }
 
-/* Changing district in the menu: the whole screen fades to black, the new
-   district is built behind it, and the screen fades back in. */
-#swap {
-  position: fixed;
-  inset: 0;
-  z-index: 20;
-  pointer-events: none;
-  opacity: 0;
-  background: #0b0710;
-  transition: opacity 0.45s ease;
-}
-#swap.on {
-  opacity: 1;
-  pointer-events: auto;
-  transition-duration: 0.25s;
-}
-#placeName,
-#placeLabel {
-  transition: opacity 0.22s ease;
-}
-.swapping :is(#placeName, #placeLabel) {
-  opacity: 0;
-}
-
 /* Language switch: shows the language in use. */
 #lang b {
   font: 600 17px/1 Barlow, Arial, sans-serif;
@@ -1023,4 +999,32 @@ h2 {
   #menu #select {
     width: 240px;
   }
+}
+
+/* A bigger spin button, easy to hit with a thumb. */
+#spin {
+  width: 96px;
+  height: 96px;
+}
+#spin span {
+  font-size: 58px;
+}
+#spin b {
+  font-size: 20px;
+}
+@media (max-width: 540px) {
+  #spin {
+    width: 88px;
+    height: 88px;
+  }
+}
+/* Changing district: the old view slides away and fades while the new one
+   slides in from the other side. */
+#swap {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  opacity: 0;
 }
