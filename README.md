@@ -28,7 +28,7 @@ Hücumla savrulan eşkıya ve kırılan sandık sesleri sentezlenir. Vuruşta ö
 
 Şan puanı her metrede bir artar. Her akçe 25 puan, kırılan her sandık veya sandık yığını 50 puan, savrulan her eşkıya 100 puan kazandırır. Sürat 8 m/s ile başlar ve bir üst sınırı yoktur: koşu sürdükçe artmaya devam eder (yaklaşık 770 m'de 80 km/sa, 2.000 m'de 170 km/sa). Hızlandıkça Rıza 80 km/sa'e kadar kademeli olarak 8 derece daha öne eğilir. Kameranın görüş açısı hızla genişler ama yavaşlayarak bir sınıra yaklaşır, böylece görüntü hiçbir hızda bükülmez. Simülasyon tek adımda 40 cm'den fazla ilerleyeceği hızlarda adımı böler, böylece çok yüksek hızda da engellerin ve akçelerin içinden geçilmez. Rekor, tarayıcı izin veriyorsa yerel depolamada saklanır.
 
-Welcome Fanfare menüde %75, koşuda %100 seviyesinde döngü halinde çalar. Açılışta iki replik boyunca müzik geçici olarak %23’e iner. Tarayıcı ilk açılışta otomatik çalmayı engellerse nota düğmesine dokunabilir veya oyuna başlamak için tıklayabilirsin. Nota düğmesi sadece müziği, hoparlör düğmesi bütün sesleri açıp kapatır. Yanınca müzik yavaşça susar. Yeni sefere çıkınca fanfar baştan başlar ve yavaşça yükselir.
+Menüde Palace Courtyard Menu %75, koşuda Welcome Fanfare %100 seviyesinde döngü halinde çalar. Sefere çıkınca menü müziği susarken fanfar baştan başlayıp yükselir, otağa dönünce tersi olur. Açılışta iki replik boyunca müzik geçici olarak %23’e iner. Tarayıcı ilk açılışta otomatik çalmayı engellerse nota düğmesine dokunabilir veya oyuna başlamak için tıklayabilirsin. Nota düğmesi sadece müziği, hoparlör düğmesi bütün sesleri açıp kapatır. Yanınca müzik yavaşça susar. Yeni sefere çıkınca fanfar baştan başlar ve yavaşça yükselir. Ana menünün altında yapımcı olarak Burak Kavran yazar.
 
 Her bölgenin kendi ortam sesi vardır: Kapalıçarşı'da kalabalık uğultusu ve bakır şıngırtısı, Haliç'te dalga, martı ve kereste gıcırtısı, Çinili Avlu'da çeşme ve serçeler, Galata'da kiremitlerin üstünde rüzgâr, Yerebatan'da havuza damlayan su ve uğultu, Lale Bahçesi'nde kuş sesleri. Bölge değişince ortam sesleri birbirine yumuşakça geçer. Müzik de bölgeye göre renk alır: Yerebatan'da sarnıçta yankılanır, Haliç'te açılır.
 
@@ -56,9 +56,9 @@ Sefere Çık dediğinde ekran kararır, kamera Rıza’nın arkasına geçer ve 
 
 ## Kara Eşkıya
 
-- Şeritteki eşkıyalar `model/KaraEskiya.glb` modelidir: 14.000 üçgen, gömülü 2048 piksel genişliğinde JPEG doku, iskeletsiz.
+- Şeritteki eşkıyalar `model/KaraEskiya.glb` modelidir: 14.000 üçgen, gömülü 2048 × 2880 piksel JPEG doku, iskeletsiz. Yerde dururlar. `src/hazards.js` içindeki bir köşe gölgelendiricisi göğsü ve göbeği nefesle şişirir, kolları omuzdan hafifçe sallar ve başı yavaşça çevirir. Her eşkıya durduğu yere göre kendi evresinde hareket eder.
 - Model `konseptler/dusman-kara-eskiya.png` görünüş sayfasından (Higgsfield, Seedream 5.5) üretilir. Sayfa önden, soldan, sağdan ve arkadan dört görünüş içerir. İkinci seçenek `konseptler/dusman-kara-eskiya-2.png` dosyasındadır.
-- `model/eskiya/masks.py` figürleri stüdyo fonundan ayırır. `model/eskiya/build.py` siluetlerden hacmi oyar, her yatay kesiti yuvarlar ve kolları omza kadar ayrı izler. Yüzeyi çıkarır, sadeleştirir ve her doku pikselini onu gören görünüşlerden açıya göre karıştırarak boyar.
+- `model/eskiya/masks.py` figürleri stüdyo fonundan ayırır. `model/eskiya/build.py` siluetlerden hacmi oyar, her yatay kesiti yuvarlar ve kolları omza kadar ayrı izler. Yüzeyi çıkarır, sadeleştirir ve her doku pikselini onu gören görünüşlerden açıya göre karıştırarak boyar. Hiçbir görünüşün düz göremediği yüzeyler (kolun gövdeye bakan iç yüzü, kolun arkasında kalan böğür) dokunun alt katmanlarında kendi yerini alır ve rengini en yakın iyi görülen komşularından alır.
 - Yeniden üretmek için önce Python paketlerini kur: `pip install numpy scipy opencv-python scikit-image fast-simplification`. Sonra `python model/eskiya/build.py konseptler/dusman-kara-eskiya.png model/KaraEskiya.glb` çalıştır. `node model/eskiya/preview.mjs model/KaraEskiya.glb .checks/eskiya.png` beş açıdan önizleme çizer.
 
 ## Kaynak yapısı
@@ -69,7 +69,7 @@ Sefere Çık dediğinde ekran kararır, kamera Rıza’nın arkasına geçer ve 
 - `src/route.js` 12 metrelik yol parçalarını, 45° ve 90° virajların kademeli eğrilerini ve yerel koordinatları hesaplar. `src/districts.js` çarşı, kıyı, yelkenli, kule ve viraj modellerini oluşturur.
 - `src/world.js`, `art.js` ve `shapes.js` parkuru, prosedürel dokuları, ışıkları ve nesneleri oluşturur.
 - `src/motion.js` hem GLB kliplerini hem dinamik oyun hareketlerini üretir. Yere basışta çarığın ön bölümü kaldırım taşını izler. Ayak havadayken uyluk, diz ve ayak açıları ara karelerle hesaplanır. `src/hero.js` koşu evresini simülasyonun zamanı ve mesafesinden hesaplar.
-- `src/main.js` girişleri, kamerayı ve oyun akışını yönetir. `src/audio.js` Web Audio ile efektleri ve replikleri çalar; ortam sesleri, adımlar, davul ve mehter `src/soundscape.js` içinde sentezlenir. `build.mjs` müziği, açılış repliklerini ve hücum nidasını `audio` klasöründen oyun HTML'ine gömer.
+- `src/main.js` girişleri, kamerayı ve oyun akışını yönetir. `src/audio.js` Web Audio ile efektleri ve replikleri çalar; ortam sesleri, adımlar, davul ve mehter `src/soundscape.js` içinde sentezlenir. `build.mjs` iki müziği, açılış repliklerini ve hücum nidasını `audio` klasöründen oyun HTML'ine gömer.
 - `src/page.html` ve `src/style.css` arayüz kaynaklarıdır. Derlenmiş HTML dosyalarının üzerine her derlemede yeniden yazılır.
 
 ## Geliştirme

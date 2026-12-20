@@ -290,7 +290,7 @@ function sound(on) {
 }
 $('sound').onclick = () => sound(!audio.enabled);
 if (audio.track) {
-  audio.track.onplaying = audio.track.onpause = () => audio.indicate();
+  for (const el of audio.songs()) el.onplaying = el.onpause = () => audio.indicate();
   $('music').onclick = () => {
     audio.musicEnabled = !audio.musicOn();
     if (!audio.enabled) sound(true);
@@ -302,7 +302,7 @@ if (audio.track) {
   // Some browsers require a gesture before audible playback.
   for (const event of ['click', 'keydown'])
     window.addEventListener(event, (e) => {
-      if (mode === 'menu' && audio.track.paused && !e.target.closest?.('#sound,#music,#start'))
+      if (mode === 'menu' && (audio.lobby || audio.track).paused && !e.target.closest?.('#sound,#music,#start'))
         audio.music(mode);
     });
 }

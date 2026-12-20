@@ -19,53 +19,67 @@ export class AudioFX {
   buffers = new Map();
   calls = new Map();
   voices = new Map();
+  // Palace Courtyard plays in the menu, Welcome Fanfare on the run.
+  lobby = document.getElementById('lobby');
+  songs() {
+    return [this.track, this.lobby].filter(Boolean);
+  }
   music(mode) {
     const track = this.track;
     if (!track) return;
     const audible = this.enabled && this.musicEnabled && !document.hidden;
-    // A crash fades the fanfare out. The next run starts it from the top
-    // and fades it back in.
+    // A crash fades the music out. The next run starts the fanfare from the
+    // top and fades it back in; the menu brings its own song back the same way.
     if (mode === 'fall' || mode === 'end') {
       this.silenced = true;
-      if (!track.paused) this.fadeTo(0, 1400, () => track.pause());
+      for (const el of this.songs()) if (!el.paused) this.fadeTo(el, 0, 1400, () => el.pause());
       return;
     }
     if (!audible) {
-      clearInterval(this.fade);
-      track.pause();
+      for (const el of this.songs()) {
+        clearInterval(el.fade);
+        el.pause();
+      }
       return;
     }
+    const song = mode === 'menu' && this.lobby ? this.lobby : track;
+    for (const other of this.songs())
+      if (other !== song && !other.paused) {
+        // Hand over: the old song fades out while the new one fades in.
+        this.fadeTo(other, 0, 900, () => other.pause());
+        song.fresh = true;
+      }
     const target = this.lines ? 0.23 : mode === 'menu' || mode === 'intro' ? 0.75 : 1;
-    if (this.silenced) {
+    if (this.silenced || song.fresh) {
       this.silenced = false;
-      clearInterval(this.fade);
-      track.currentTime = 0;
-      track.volume = 0;
-      track.play().catch(() => this.indicate());
-      this.fadeTo(target, 1600);
-    } else if (track.paused) {
-      clearInterval(this.fade);
-      track.volume = target;
-      track.play().catch(() => this.indicate());
-    } else if (track.volume !== target) this.fadeTo(target, target === 0.23 ? 90 : 430);
+      song.fresh = false;
+      clearInterval(song.fade);
+      song.currentTime = 0;
+      song.volume = 0;
+      song.play().catch(() => this.indicate());
+      this.fadeTo(song, target, 1600);
+    } else if (song.paused) {
+      clearInterval(song.fade);
+      song.volume = target;
+      song.play().catch(() => this.indicate());
+    } else if (song.volume !== target) this.fadeTo(song, target, target === 0.23 ? 90 : 430);
   }
-  fadeTo(target, ms, done) {
-    const track = this.track;
-    clearInterval(this.fade);
+  fadeTo(el, target, ms, done) {
+    clearInterval(el.fade);
     const start = performance.now(),
-      volume = track.volume;
-    this.fade = setInterval(() => {
+      volume = el.volume;
+    el.fade = setInterval(() => {
       const remaining = Math.max(0, 1 - (performance.now() - start) / ms);
-      track.volume = target + remaining * (volume - target);
+      el.volume = target + remaining * (volume - target);
       if (!remaining) {
-        clearInterval(this.fade);
+        clearInterval(el.fade);
         done?.();
       }
     }, 30);
   }
   // On while it plays, and also while it waits silenced for the next run.
   musicOn() {
-    return !this.track.paused || (this.silenced && this.enabled && this.musicEnabled);
+    return this.songs().some((el) => !el.paused) || (this.silenced && this.enabled && this.musicEnabled);
   }
   indicate() {
     const button = document.getElementById('music');

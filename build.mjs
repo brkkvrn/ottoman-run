@@ -36,6 +36,8 @@ for (const [entry, template, out] of [
         () =>
           '<audio id="fanfare" loop preload="auto" src="data:audio/mpeg;base64,' +
           read('audio/Welcome Fanfare.mp3').toString('base64') +
+          '"></audio><audio id="lobby" loop preload="auto" src="data:audio/mpeg;base64,' +
+          read('audio/Palace Courtyard Menu.mp3').toString('base64') +
           '"></audio>',
       )
       .replace('/*style*/', () => (out === 'index.html' ? css : fonts))

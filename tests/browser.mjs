@@ -44,13 +44,15 @@ try {
   assert.equal(await p.locator('#error').isVisible(), false);
   if (!process.argv.includes('--home')) {
     await p.click('#next');
-    await p.waitForFunction(() => document.querySelector('#fanfare').currentTime > 0.1);
-    await p.click('#music');
+    // The menu plays Palace Courtyard; the fanfare waits for the run.
+    await p.waitForFunction(() => document.querySelector('#lobby').currentTime > 0.1);
     assert(await p.locator('#fanfare').evaluate((a) => a.paused));
     await p.click('#music');
+    assert(await p.locator('#lobby').evaluate((a) => a.paused));
+    await p.click('#music');
     await p.click('#prev');
-    await p.waitForFunction(() => !document.querySelector('#fanfare').paused);
-    const before = await p.locator('#fanfare').evaluate((a) => a.currentTime);
+    await p.waitForFunction(() => !document.querySelector('#lobby').paused);
+    const before = 0;
     await p.click('#start');
     await p.waitForFunction(() => Number(document.querySelector('#score').textContent) > 50);
     await p.waitForFunction((t) => {
@@ -78,8 +80,8 @@ try {
     await p.click('#pauseBtn');
     await p.click('#back');
     await p.waitForFunction(() => {
-      const a = document.querySelector('#fanfare');
-      return !a.paused && a.volume === 0.75;
+      const a = document.querySelector('#lobby');
+      return !a.paused && a.volume === 0.75 && document.querySelector('#fanfare').paused;
     });
     const afterSpin = await p.evaluate(() => window.dialogue);
     console.log('Voice lines', afterSpin.map((l) => l.duration.toFixed(2)).join(' '));

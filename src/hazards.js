@@ -121,8 +121,58 @@ export async function loadHazards() {
     m.material.emissive.setScalar(0.29);
     m.material.map.anisotropy = 4;
     m.castShadow = false;
+    idle(m.material);
     raiderMesh = m;
   });
+}
+// The model has no skeleton, so the idle stance is a vertex shader: the
+// chest and belly breathe, the arms hang from the shoulders and swing a
+// little out of step, and the head turns slowly. Each raider takes its own
+// phase from where it stands, so a row of them never moves in unison.
+const raiderTime = { value: 0 };
+function idle(material) {
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uIdle = raiderTime;
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+uniform float uIdle;
+vec3 idlePose(vec3 p) {
+  float phase = dot(modelMatrix[3].xz, vec2(1.7, 2.3));
+  float t = uIdle + phase;
+  // Breath: the torso widens and deepens, most at the belly.
+  float torso = smoothstep(0.62, 0.95, p.y) * (1.0 - smoothstep(1.55, 1.8, p.y))
+    * (1.0 - smoothstep(0.5, 0.66, abs(p.x)));
+  float breath = sin(t * 2.1);
+  p.xz *= 1.0 + torso * 0.022 * breath;
+  p.y += torso * 0.012 * (breath + 1.0) * (p.y - 0.62);
+  // Arms: rigid below the shoulder, swinging forward and back and a little
+  // outward, each side out of step with the other.
+  float side = sign(p.x);
+  float arm = smoothstep(0.5, 0.66, abs(p.x)) * (1.0 - smoothstep(1.4, 1.62, p.y));
+  float swing = arm * (0.07 * sin(t * 1.6 + side * 1.4) + 0.025 * sin(t * 3.3 + side));
+  float spread = arm * side * 0.035 * (0.6 + 0.4 * sin(t * 2.1 + 0.6));
+  vec2 yz = vec2(p.y - 1.5, p.z);
+  p.y = 1.5 + yz.x * cos(swing) - yz.y * sin(swing);
+  p.z = yz.x * sin(swing) + yz.y * cos(swing);
+  vec2 xy = vec2(p.x - side * 0.6, p.y - 1.5);
+  p.x = side * 0.6 + xy.x * cos(spread) - xy.y * sin(spread);
+  p.y = 1.5 + xy.x * sin(spread) + xy.y * cos(spread);
+  // Head and beard: a slow look around and a small nod.
+  float head = smoothstep(1.72, 1.92, p.y);
+  float look = head * 0.11 * sin(t * 0.7);
+  float nod = head * 0.04 * sin(t * 1.3 + 1.0);
+  p.xz = vec2(p.x * cos(look) + p.z * sin(look), -p.x * sin(look) + p.z * cos(look));
+  vec2 hz = vec2(p.y - 1.85, p.z);
+  p.y = mix(p.y, 1.85 + hz.x * cos(nod) - hz.y * sin(nod), head);
+  p.z = mix(p.z, hz.x * sin(nod) + hz.y * cos(nod), head);
+  return p;
+}`,
+      )
+      .replace('#include <begin_vertex>', 'vec3 transformed = idlePose(vec3(position));');
+  };
+  material.customProgramCacheKey = () => 'raider-idle';
 }
 function raider(g) {
   g.add(raiderMesh.clone());
@@ -245,8 +295,9 @@ export function hazard(kind, wide = false) {
 export function animateHazard(model, o, time, dist, base) {
   const body = model.children[0];
   if (o.kind === 'raider') {
-    body.rotation.z = 0.075 * Math.sin(time * 5 + o.lane);
-    body.position.y = 0.072 * Math.abs(Math.cos(time * 5 + o.lane));
+    // Planted on the ground, shifting his weight from foot to foot.
+    raiderTime.value = time;
+    body.rotation.z = 0.018 * Math.sin(time * 1.1 + o.lane * 2);
   }
   if (o.kind === 'barrel' || o.kind === 'roller') {
     body.position.y = 0.47;

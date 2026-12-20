@@ -927,3 +927,21 @@ h2 {
 #menu button {
   pointer-events: auto;
 }
+
+/* The maker's signature under the menu. */
+.maker {
+  display: block;
+  font: 600 clamp(13px, 1.05vw, 19px) / 1.2 Barlow, Arial, sans-serif;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: #ffe3a8cc;
+  text-shadow: 0 2px 4px #130c23;
+}
+.maker b {
+  color: #ffd664;
+  font-weight: 600;
+}
+#menu .maker {
+  margin-top: 1.1em;
+}
+

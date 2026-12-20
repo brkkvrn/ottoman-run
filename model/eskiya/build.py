@@ -229,6 +229,15 @@ for _ in range(4):
         if counts.max() >= 2 and best != choice[i] and seen[i, best] and score[i, best] > 0.05:
             nxt[i] = best
     choice = nxt
+# A face no view sees squarely (the inside of a forearm, facing the belly)
+# would get only a sliver of the sheet, which reads as streaks. It takes the
+# view it faces instead, on a layer of its own below; its colour comes from
+# the neighbour fill after the bake.
+F = len(faces)
+facing = np.argmax(score, 1)
+regrade = (score[np.arange(F), choice] < 0.45) & (score[np.arange(F), facing] > 0.7)
+choice[regrade] = facing[regrade]
+print('faces given the view they face', int(regrade.sum()))
 print('views', {n: int((choice == k).sum()) for k, n in enumerate(names)})
 
 vn = np.zeros_like(model)
@@ -244,7 +253,7 @@ TW = 2048
 scale = TW / W
 SH = int(round(H * scale))
 LAYER = 1000
-TH = 2048
+TH = 2880
 strict = {
     'front': iz >= first['front'][iy, ix] - 1,
     'back': iz <= first['back'][iy, ix] + 1,
@@ -252,8 +261,13 @@ strict = {
     'right': ix <= first['right'][iy, iz] + 1,
 }
 front_most = np.stack([strict[n][faces].all(1) for n in names], 1)
-layer = np.where(front_most[np.arange(len(faces)), choice], 0, 1)
-print('faces on the hidden layer', int(layer.sum()))
+# Hidden faces on the near half of the body (the flank behind an arm) go to
+# the second layer, those on the far half (the inside of the other arm) to
+# the third, so the two never share texels.
+centre = pts.mean(0)
+ahead = np.einsum('ij,ij->i', pts[faces].mean(1) - centre, np.array([dirs[n] for n in names], float)[choice])
+layer = np.where(front_most[np.arange(len(faces)), choice], 0, np.where(ahead > 0, 1, 2))
+print('faces on hidden layers', int((layer == 1).sum()), int((layer == 2).sum()))
 remap = {}
 out_p, out_n, out_uv, out_src, out_f = [], [], [], [], []
 for f, k, h in zip(faces, choice, layer):
@@ -344,7 +358,7 @@ color = np.where(wsum[:, None] > 1e-3, acc / np.maximum(wsum, 1e-6)[:, None], di
 # don't meet in a stretched seam down the side.
 from scipy.spatial import cKDTree
 
-good = conf >= 0.4
+good = conf >= 0.45
 # Search in position and normal together: a forearm hanging beside the belt
 # must not borrow the belt's colour, since the two face different ways.
 key = np.hstack([spos, snrm * 80])
