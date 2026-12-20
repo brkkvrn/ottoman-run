@@ -5,13 +5,15 @@ import { districts, unlockMetres, FINISH } from '../src/journey.js';
 import { expedition } from '../src/expedition.js';
 import { SLAP } from '../src/powers.js';
 
-test('All districts finish once at 3000m, each unlock is later, with no boss leg', () => {
+test('All districts finish once at 2000m, each unlock is later, with no boss leg', () => {
+  assert.equal(FINISH, 2000);
+  assert.equal(unlockMetres(districts.length - 2), FINISH);
   let count = 0;
   const sim = new Runner((type) => {
     if (type === 'finish') count++;
   }, expedition);
   for (let id = 0; id < districts.length; id++) {
-    if (id < districts.length - 1) assert.equal(unlockMetres(id), 800 + 250 * id);
+    if (id < districts.length - 1) assert.equal(unlockMetres(id), 800 + 150 * id);
     sim.reset(7, id);
     sim.grace = 500;
     for (let i = 0; i < 35000 && !sim.completed; i++) sim.step(STEP);

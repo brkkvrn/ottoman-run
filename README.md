@@ -49,7 +49,7 @@ Higgsfield ile üretilen dört açılı kaynaklar `konseptler/dusmanlar` altınd
 | Osmanlı Tokadı | T | Dört avuç topladıktan sonra avuç simgesine dokun |
 | Mola ver / sürdür | Esc veya P | Duraklat simgesi / Sefere Devam |
 
-**Geçici deneme modu açık.** On menzilin tamamını oynayabilirsin. Deneme seferleri rekorunu, açtığın menzilleri ve son menzil seçimini değiştirmez. Kalıcı ilerlemeyle oynamak için adresi `index.html?test=0` ile bitir. Bu modda başta Kapalıçarşı açıktır. Yeni menzil için ilk hedef 800 metredir. Hedef her menzilde 250 metre artar. Son menzil 2.800 metrede açılır.
+**Geçici deneme modu açık.** On menzilin tamamını oynayabilirsin. Deneme seferleri rekorunu, açtığın menzilleri ve son menzil seçimini değiştirmez. Kalıcı ilerlemeyle oynamak için adresi `index.html?test=0` ile bitir. Bu modda başta Kapalıçarşı açıktır. Yeni menzil için ilk hedef 800 metredir. Hedef her menzilde 150 metre artar. Galata Köprüsü’nde 2.000 metreyi tamamlayınca Kız Kulesi açılır.
 
 ### Yol ayrımı ve hünerler
 
@@ -57,7 +57,7 @@ Higgsfield ile üretilen dört açılı kaynaklar `konseptler/dusmanlar` altınd
 
 Duvar koşusu ve tenteden sekme için işaretli yan şeritte, ipe tutunmak için orta şeritte zıpla. Bu üç etapta bir şerit normal koşuya açık kalır. Havadayken dönerek kendi şeridine hücum edebilir, aşağı komutuyla yere sert inebilirsin. Yerde şerit değiştirirken yakındaki bir hedefe omuz atarsın. Yüksekten inişte Rıza kendiliğinden takla atar.
 
-Her menzil 3.000 metrede tamamlanır. İlk yıldızı menzile vardığında, ikincisini 8.500 şanda, üçüncüsünü 12.500 şanda kazanırsın. Sonuç ekranı mesafe, akçe, savrulan eşkıya, kırılan engel ve kudret puanlarını ayrı ayrı gösterir. Menüde menzil adının üstünde en iyi yıldız derecen görünür. Deneme ve normal sefer dereceleri ayrı kaydedilir.
+Her menzil 2.000 metrede tamamlanır. İlk yıldızı menzile vardığında, ikincisini 8.500 şanda, üçüncüsünü 12.500 şanda kazanırsın. Sonuç ekranı mesafe, akçe, savrulan eşkıya, kırılan engel ve kudret puanlarını ayrı ayrı gösterir. Menüde menzil adının üstünde en iyi yıldız derecen görünür. Deneme ve normal sefer dereceleri ayrı kaydedilir.
 
 ### Otağ
 

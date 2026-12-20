@@ -67,14 +67,14 @@ window.seek = (zone,kind,weather) => {
      s.weather='sunset';
      break;
    }
-   if(kind==='finish' && at>2999){
+   if(kind==='finish' && at>FINISH-1){
      if(typeof weather==='number'){
        s.coins=115;s.defeated=12;s.smashed=6;
-       s.powers.bonus=weather-s.score-Math.ceil(3000-s.distance);
+       s.powers.bonus=weather-s.score-Math.ceil(FINISH-s.distance);
        s.weather='sunset';
      }
      while(!s.completed && !s.dead)s.step(STEP);
-     if(s.metres!==3000 || mode!=='end') throw Error('Finish did not settle');
+     if(s.metres!==FINISH || mode!=='end') throw Error('Finish did not settle');
      break;
    }
    if(kind==='palm' && at>6){
@@ -162,6 +162,14 @@ try {
       console.log(m.text().slice(-400));
     }
   });
+  // Run as a normal player with the last district still locked. Serve
+  // only a blank local origin so that the test can use real localStorage.
+  const url = 'http://localhost/expedition?test=0';
+  await p.route('http://localhost/**', (r) =>
+    r.fulfill({ contentType: 'text/html', body: '<!doctype html>' }),
+  );
+  await p.goto(url);
+  await p.evaluate(() => localStorage.setItem('ottoman:open', '9'));
   await p.setContent(
     read('page.html').replace(
       '/*style*/',
@@ -211,6 +219,7 @@ try {
     await check(0, 'finish', points);
     assert.equal(await p.locator('#victory .earned').count(), stars);
     assert.equal(await p.locator('.hon-row').count(), 5);
+    assert.match(await p.locator('.hon-row small').first().textContent(), /^2[.,]000 m$/);
     assert(
       await p.evaluate(() => {
         const value = (e) => Number(e.innerText.replace(/[^0-9]/g, ''));
@@ -247,6 +256,12 @@ try {
     await shadow();
     for (const key of ['wall', 'rope', 'awning']) await check(2, key);
     for (let i = 0; i < 10; i++) await check(i, 'road');
+    assert.equal(await p.evaluate(() => localStorage.getItem('ottoman:open')), '9');
+    await check(8, 'finish', 12500);
+    assert.equal(await p.evaluate(() => localStorage.getItem('ottoman:open')), '10');
+    assert.equal(await p.evaluate(() => localStorage.getItem('ottoman:place')), '9');
+    await p.click('#again');
+    assert.match(await p.textContent('#region'), /Kız Kulesi|Maiden/i);
     await win(12500, 3);
     await p.setViewportSize({ width: 812, height: 375 });
     await win(8500, 2);

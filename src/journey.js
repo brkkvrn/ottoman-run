@@ -141,8 +141,8 @@ export function district(sim, d) {
   return sim.startDistrict;
 }
 // Metres to run in a district to open the next one.
-export const FINISH = 3000;
-export const unlockMetres = (from) => Math.min(FINISH, 800 + 250 * Math.max(0, from));
+export const FINISH = 2000;
+export const unlockMetres = (from) => Math.min(FINISH, 800 + 150 * Math.max(0, from));
 // Two 12 m approaches per district, level deck in between.
 export function elevation(sim, d) {
   const last = sim.route.turns.findLast((t) => t.at + 12 <= d);

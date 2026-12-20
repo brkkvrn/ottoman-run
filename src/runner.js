@@ -82,7 +82,10 @@ export class Runner {
   }
   get turn() {
     return this.route.turns.find(
-      (t) => this.distance >= t.at - Math.max(12, this.speed * 1.35) && this.distance < t.at + TILE,
+      (t) =>
+        t.at < this.finishAt &&
+        this.distance >= t.at - Math.max(12, this.speed * 1.35) &&
+        this.distance < t.at + TILE,
     );
   }
   get bank() {

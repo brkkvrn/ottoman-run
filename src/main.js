@@ -102,6 +102,8 @@ let shoutedDuringHold = false,
 const simulation = new Runner((type, obj) => {
   if (onCampaign) palace.career.event(type, obj, simulation);
   if (type === 'finish') {
+    // The last unlock coincides with the finish, before the usual HUD tick.
+    unlockCheck();
     report.save(simulation);
     showPlace(simulation.startDistrict);
     finishCampaign();
@@ -541,7 +543,7 @@ function unlockCheck() {
     localStorage.setItem('ottoman:open', opened);
   } catch {}
   remember(opened - 1);
-  audio.flourish();
+  if (!simulation.completed) audio.flourish();
 }
 $('next').onclick = () => select(1);
 $('prev').onclick = () => select(-1);
