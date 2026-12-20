@@ -48,8 +48,11 @@ export const districts = [
     fog: 0xffc9a4,
   },
 ];
+// No top speed: the run keeps accelerating for as long as the runner
+// survives. MAX_SPEED is only the reference where his sprint posture,
+// the dust and the camera widening reach their full extent.
 export const MAX_SPEED = 80 / 3.6;
-export const speedAt = (d) => Math.min(MAX_SPEED, 8 + 0.012 * d + 0.008 * Math.max(0, d - 150));
+export const speedAt = (d) => 8 + 0.012 * d + 0.008 * Math.max(0, d - 150);
 export const jumpables = [
   'crate',
   'cart',
@@ -181,11 +184,13 @@ export function buildLeg(sim, leg, start, end) {
       for (const l of [-1, 1]) add('raider', l, start + 7);
       sim.row++;
     }
-    let at = first,
-      i = 0;
     const last = end - Math.max(8, speed * 0.69);
     const interval = Math.max(8.6, speed * 0.94);
-    const count = 1 + Math.floor((last - first) / interval);
+    // At very high speed the spacing outgrows the straight. Keep one row in
+    // the middle of it rather than leaving the straight empty.
+    let at = last < first ? (start + end) / 2 : first,
+      i = 0;
+    const count = Math.max(1, 1 + Math.floor((last - first) / interval));
     const stride = Math.min(interval * 1.13, (last - first) / Math.max(1, count - 1));
     while (i < count) {
       const type = i === 0 ? opening : group[(i - 1) % group.length];

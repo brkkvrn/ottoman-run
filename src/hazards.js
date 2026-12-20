@@ -1,6 +1,7 @@
-import { T, group, box, ball, cyl, disc, ring, bake, shadow, line, lathe } from './shapes.js';
+import { T, group, box, ball, cyl, disc, ring, bake, shadow, line } from './shapes.js';
 import { oak, lime, brass, lapis, jade, ruby, plank, panel, mosaic, fountain } from './ornament.js';
 import { action } from './journey.js';
+import { selvi } from './trees.js';
 function cask(g, x, y, z, len, r) {
   const t = group(g, x, y, z);
   t.rotation.z = Math.PI / 2;
@@ -225,22 +226,7 @@ export function hazard(kind, wide = false) {
     box(g, brass, 0, 0.65, 0, 1.86, 0.085, 1.07);
     for (let i = -3; i <= 3; i++)
       ball(g, i % 2 ? 0xec4860 : 0xffbf2a, i * 0.24, 0.8, 0, 0.15, 0.17, 0.21, 8);
-    if (kind === 'cypress')
-      lathe(
-        g,
-        0x19674a,
-        [
-          [0, 0.74],
-          [0.5, 0.88],
-          [0.73, 1.24],
-          [0.77, 1.53],
-          [0.58, 2.44],
-          [0.27, 3.15],
-          [0, 3.85],
-        ],
-        0.84,
-        12,
-      );
+    if (kind === 'cypress') selvi(g, 0, 0.62, 0, 3.1, 0, 1.2);
   } else if (kind === 'tiles' || kind === 'rubble') {
     for (let i = 0; i < 4; i++)
       plank(

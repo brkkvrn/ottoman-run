@@ -77,7 +77,7 @@ try {
   await p.keyboard.press('ArrowLeft');
   await advance(435);
   assert(await p.locator('#spin.active').isVisible());
-  assert.deepEqual(await p.evaluate(() => window.sounds.slice(2)), [670, 1920, 440]);
+  assert.deepEqual(await p.evaluate(() => window.sounds.slice(2)), [670, 1920, 1150, 2320]);
   await p.keyboard.up('f');
   await advance(370);
   assert(!(await p.locator('#spin.active').isVisible()));
@@ -93,7 +93,7 @@ try {
   await p.keyboard.press('f');
   await advance(400);
   await shot('smash');
-  assert.deepEqual(await p.evaluate(() => window.sounds.slice(-3)), [670, 1920, 720]);
+  assert.deepEqual(await p.evaluate(() => window.sounds.slice(-3)), [670, 1920, 1400]);
   await p.click('#music');
   assert(await p.locator('#fanfare').evaluate((a) => a.paused));
   assert.equal(await p.locator('#sound').getAttribute('aria-label'), 'Sesi kapat');

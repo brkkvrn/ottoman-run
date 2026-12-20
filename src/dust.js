@@ -60,7 +60,7 @@ export function slideDust(scene) {
       sim.y === 0 &&
       !sim.dead &&
       !sim.objects.some((o) => o.kind === 'gap' && Math.abs(sim.distance - o.at) < 1.6);
-    const speed = sim.speed / MAX_SPEED;
+    const speed = Math.min(1.5, sim.speed / MAX_SPEED);
     carry = ground ? carry + Math.min(0.1, dt) * (80 + 65 * speed) : 0;
     const count = Math.floor(carry);
     carry -= count;

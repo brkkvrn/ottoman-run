@@ -61,7 +61,10 @@ export async function makeHero(scene) {
     contact = shadow(scene, 0, 0, 1.6, 0.72, 0.9);
   let slide = 0,
     lean = 0;
-  return function pose(sim, dt, t, front, menuX, over, lead = 0) {
+  // `pose.yaw` is the turn the player gives Pala Rıza by dragging in the menu.
+  pose.yaw = 0;
+  return pose;
+  function pose(sim, dt, t, front, menuX, over, lead = 0) {
     const air = sim.falling ? 1 : clamp(sim.y * 2.6);
     // Only ease at the two ends of the attack. Crossing a full turn must
     // not reset either angular speed or arm extension.
@@ -94,7 +97,7 @@ export async function makeHero(scene) {
     );
     root.rotation.x = -incline * (1 - air);
     root.rotation.y = (1 - front) * Math.PI - front * 0.26 - lean - 0.14 * bank;
-    root.rotation.y += angle;
+    root.rotation.y += angle + front * pose.yaw;
     if (sim.falling) root.rotation.x = -0.41 * over;
     const reach = sim.falling ? clamp(over * 3) : spread;
     applyPose(
@@ -108,7 +111,7 @@ export async function makeHero(scene) {
       t * 2.5,
       sim.speed / cadence,
       reach,
-      (sim.speed - 8) / (MAX_SPEED - 8),
+      clamp((sim.speed - 8) / (MAX_SPEED - 8)),
     );
     for (const m of [shade, contact]) {
       m.position.x = root.position.x;

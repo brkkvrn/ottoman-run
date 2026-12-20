@@ -1,6 +1,7 @@
 import { T, group, box, ball, mesh, cyl, ring, lathe, line, glow } from './shapes.js';
 import { plank, panel, mosaic, oak, brass, ruby, lapis, lime, jade } from './ornament.js';
 import { districts } from './journey.js';
+import { erguvan, selvi } from './trees.js';
 
 function light(g, x, y, z, size, tint) {
   const f = group(g, x, y, z);
@@ -130,26 +131,12 @@ function roofs(g, k) {
 function garden(g, k) {
   for (const s of [-1, 1]) {
     box(g, 0x356638, s * 7, -1.14, -6, 6.4, 2.4, 12);
-    for (let j = 0; j < 3; j++) {
-      const tree = group(g, s * (6 + (j % 2) * 2), 0, -1.8 - j * 4);
-      cyl(tree, oak, 0, 2, 0, 0.125, 0.28, 4.2, 8);
-      for (let i = -1; i <= 1; i++) {
-        const b = group(tree, i * 1.09, 3.92 - i * i * 0.83, 0);
-        cyl(b, oak, -i * 0.52, -0.52, 0, 0.086, 0.135, 1.9, 6).rotation.z = -i * 0.68;
-        for (let a = 0; a < 4; a++)
-          ball(
-            b,
-            [0xf2b3ac, 0xffdbbd, 0xda6972, 0xbb4f68][(a + k) % 4],
-            Math.sin(a * 4) * 0.74,
-            Math.cos(a * 3) * 0.7,
-            Math.sin(a * 3) * 1.28,
-            1.17,
-            1.11,
-            1.28,
-            8,
-          );
-      }
-    }
+    // A blossoming Judas tree and a cypress on each side, staggered per
+    // segment so the rows never line up like fence posts.
+    const seed = k * 2 + (s > 0 ? 1 : 0);
+    erguvan(g, s * (7.3 + 0.5 * (seed % 2)), -2.6 - 1.6 * (k % 2), seed, 0.95 + 0.1 * (seed % 3));
+    selvi(g, s * 6.05, 0.06, -8.4 + 0.8 * (k % 2), 4.4 + 0.5 * (seed % 2), seed);
+    if ((k % 2 === 1) === s > 0) erguvan(g, s * 10.2, -9.5, seed + 5, 1.2);
     for (let i = 0; i < 30; i++) {
       const x = s * (4.16 + (i % 2) * 0.31),
         z = -0.41 * i,

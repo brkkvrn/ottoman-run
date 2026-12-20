@@ -6,6 +6,7 @@
 
 | Hareket | Klavye | Dokunmatik |
 | --- | --- | --- |
+| Menüde Pala Rıza'yı döndür | Fareyle sürükle | Parmakla sürükle |
 | Sefere çık / yeniden başla | Enter veya Boşluk | Sefere Çık |
 | Şerit değiştir | ← → veya A D | Yana kaydır |
 | Sandığın üzerinden atla | ↑, W veya Boşluk | Yukarı kaydır |
@@ -17,11 +18,21 @@ Başlangıç bölgesini menüdeki oklarla seç. Kapalıçarşı, Haliç Tersanes
 
 Sütunları geçmek için şerit değiştir. Kırmızı ve sarı işaretli boşlukların üzerinden zıpla. Havadayken aşağı hareketi hızlı iniş sağlar. Kayarken yerde toz kalkar. Üç mühür bir kalkan kazandırır. Kalkan tek çarpmada ya da düşüşte tüketilir.
 
-F ile kendi şeridindeki eşkıyayı savurabilir veya sandığı kırabilirsin. Rıza her yeni hücumun başında bir kez “Hobaaa!” diye bağırır. F ya da ↻ basılı kaldığı sürece dönüş ve rüzgâr sesi kesintisiz sürer. Bırakınca son dönüşünü tamamlar. Aynı sırada yalnızca bir hedefe vurabilir.
+F ile kendi şeridindeki eşkıyayı savurabilir veya sandığı kırabilirsin. Rıza her yeni hücumun başında bir kez “Hobaaa!” diye bağırır. F ya da ↻ basılı kaldığı sürece dönüş ve rüzgâr sesi kesintisiz sürer. Bırakınca son dönüşünü tamamlar. Aynı sırada yalnızca bir hedefe vurabilir. Hücum bir eşkıyayı savurduğunda, “Hobaaa!” bittikten sonra bir kez “Çekilin yoldan deyyuslar!” der. Aynı hücumda kaç eşkıya savrulursa savrulsun bu replik tek sefer çalar. Çaldıktan sonraki 10 saniye boyunca yeniden tetiklense de susar.
 
-Şan puanı her metrede bir artar. Her akçe 25 puan, kırılan her sandık veya sandık yığını 50 puan, savrulan her eşkıya 100 puan kazandırır. Sürat 8 m/s ile başlar ve 80 km/sa değerine ulaşır. Hızlandıkça Rıza kademeli olarak 8 derece daha öne eğilir. Rekor, tarayıcı izin veriyorsa yerel depolamada saklanır.
+Engele çarpınca veya gedikten düşünce “Eyvah yandık!” der. Koşu sırasında önceki rekor geçildiği anda bir kez “Osmanlı durmaz!” duyulur. Menüde Pala Rıza'yı sürükleyerek döndürebilirsin. Bırakınca hızı azalır ve yüzünü yeniden kameraya döner. Döndürdüğünde kendi repliğini söyler; replik bitmeden yeniden başlamaz. Konuşurken başının yanında “Benim adım PALA RIZA” yazan üç boyutlu bir konuşma balonu belirir.
 
-Welcome Fanfare menüde %75, koşuda %100 seviyesinde döngü halinde çalar. Açılışta iki replik boyunca müzik geçici olarak %23’e iner. Tarayıcı ilk açılışta otomatik çalmayı engellerse nota düğmesine dokunabilir veya oyuna başlamak için tıklayabilirsin. Nota düğmesi sadece müziği, hoparlör düğmesi bütün sesleri açıp kapatır.
+Koşu sırasında Rıza ara sıra `senisteben.mp3` ya da `fermanpadisahindir.mp3` repliğini söyler. İlki koşunun 25. ile 40. saniyeleri arasında, sonrakiler 30 ile 50 saniyede bir, rastgele seçilerek çalar. Aynı replik arka arkaya gelmez ve başka bir replik sürerken araya girmez.
+
+Hücumla savrulan eşkıya ve kırılan sandık sesleri sentezlenir. Vuruşta önce kolun savrulması, ardından gövdeye inen pes bir darbe, uzaklaşan bir uçuş ve uzakta yere düşüş duyulur. Kırılmada çatırdama, düşen tahtalar ve pirinç çivilerin çınlaması gelir. İkisinin üzerinde kısa bir oda yankısı vardır.
+
+Şan puanı her metrede bir artar. Her akçe 25 puan, kırılan her sandık veya sandık yığını 50 puan, savrulan her eşkıya 100 puan kazandırır. Sürat 8 m/s ile başlar ve bir üst sınırı yoktur: koşu sürdükçe artmaya devam eder (yaklaşık 770 m'de 80 km/sa, 2.000 m'de 170 km/sa). Hızlandıkça Rıza 80 km/sa'e kadar kademeli olarak 8 derece daha öne eğilir. Kameranın görüş açısı hızla genişler ama yavaşlayarak bir sınıra yaklaşır, böylece görüntü hiçbir hızda bükülmez. Simülasyon tek adımda 40 cm'den fazla ilerleyeceği hızlarda adımı böler, böylece çok yüksek hızda da engellerin ve akçelerin içinden geçilmez. Rekor, tarayıcı izin veriyorsa yerel depolamada saklanır.
+
+Welcome Fanfare menüde %75, koşuda %100 seviyesinde döngü halinde çalar. Açılışta iki replik boyunca müzik geçici olarak %23’e iner. Tarayıcı ilk açılışta otomatik çalmayı engellerse nota düğmesine dokunabilir veya oyuna başlamak için tıklayabilirsin. Nota düğmesi sadece müziği, hoparlör düğmesi bütün sesleri açıp kapatır. Yanınca müzik yavaşça susar. Yeni sefere çıkınca fanfar baştan başlar ve yavaşça yükselir.
+
+Lale Bahçesi'nin kenarlarında çiçek açmış erguvanlar ve selviler durur. `src/trees.js` ikisini de üretir: erguvanın çatallanan gövdesi ve pembe çiçek kümeleri, selvinin ise üst üste binen ince yaprak katmanları vardır. Şeritteki selvi engeli de aynı modeli kullanır.
+
+Ana ekrana eklendiğinde Pala Rıza'nın yüzü ikon olarak görünür (`apple-touch-icon.png`, `icons/`, `manifest.webmanifest`). Bu dosyaların oyunla aynı klasörde yayınlanması gerekir.
 
 Sefere Çık dediğinde ekran kararır, kamera Rıza’nın arkasına geçer ve müzik eşliğinde yaklaşır. İlk koşu adımında “Hayde bre!”, ardından “Ezelim bakalım gafilleri!” duyulur. 3,35 saniyelik açılışın sonunda göstergeler görünür ve kontrol sana geçer. Açılışta Esc ile otağa dönebilirsin. Yeniden Sefere Çık ve Sefere Devam doğrudan koşuya geçer.
 
@@ -51,6 +62,8 @@ Sefere Çık dediğinde ekran kararır, kamera Rıza’nın arkasına geçer ve 
 ## Geliştirme
 
 Node.js 22 ile test edildi. Kaynak kod değişirse proje klasöründe `npm ci`, ardından `npm run build` çalıştır. Model geometrisi ya da hareketleri değişirse önce `npm run model`, sonra `npm run build` çalıştır. Model üretimi yerelde gerçekleşir ve orijinal konsept PNG dosyasına ihtiyaç duyar.
+
+Açılıştaki yükleme ekranı bütün bölgeleri ve engelleri önceden kurar, sesleri çözer, her modeli, efekti ve arayüz ekranını görünmeden bir kez çizdirir. Böylece gölgelendirici derlemesi ve GPU yüklemeleri koşu sırasında değil, yükleme sırasında olur. `node tests/hitches.mjs` gerçek ekran kartında üç koşuyu gerçek zamanlı oynar; açılışta veya koşuda 50 ms'yi aşan bir kare olursa başarısız olur.
 
 `npm test` oyun mantığını, eklem ağırlıklarını, koşu açılarını ve dört animasyonda tabanların zemine uzaklığını denetler. Her başlangıç bölgesinden 500 engel sırası boyunca normal kontrollerle bir geçiş dener. `npm run smoke` oyun, müzik, parkur ve model önizlemesini Chrome'da sınar. Ön ayağın altındaki taşın boylamasına kaymasını dört hızda ölçer. Koşunun dört açıdan 15'er karesini `.checks` klasörüne kaydeder. `node tests/showcase.mjs` bölge önizlemelerini aynı klasöre yazar. Model üretimi ve tarayıcı testleri Windows'taki varsayılan Chrome yolunu kullanır. Başka bir konum için `CHROME_PATH` ortam değişkenini ayarla.
 

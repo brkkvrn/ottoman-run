@@ -30,8 +30,11 @@ try {
   p.on('console', (m) => {
     if (['warning', 'error'].includes(m.type())) console.log(m.text().slice(0, 450));
   });
+  // The menu takes input once the loading screen has prepared everything.
+  const loaded = () => p.waitForSelector('#loader', { state: 'detached', timeout: 120000 });
   await p.goto(pathToFileURL('index.html').href);
   await p.evaluate(() => document.fonts.ready);
+  await loaded();
   const shot = async (name) => {
     await p.screenshot({ path: '.checks/' + name + '.jpg', quality: 92, timeout: 18000 });
     console.log(name);
@@ -78,13 +81,22 @@ try {
       return !a.paused && a.volume === 0.75;
     });
     const afterSpin = await p.evaluate(() => window.dialogue);
-    assert.equal(afterSpin.length, 3);
-    assert(Math.abs(afterSpin[2].duration - 1.92) < 0.01);
+    console.log('Voice lines', afterSpin.map((l) => l.duration.toFixed(2)).join(' '));
+    // After the opening: “Eyvah yandık!” at the crash, “Hobaaa!” for the
+    // attack and one “Çekilin yoldan deyyuslar!” once the raider flies.
+    // Passing the first run's score may add “Osmanlı durmaz!” (2.80 s) too.
+    const rest = afterSpin.slice(2).map((l) => Math.round(l.duration * 100) / 100);
+    // The synthesised strike (1.15 s) and smash (1.40 s) are effects, not lines.
+    assert.deepEqual(rest.filter((d) => ![2.8, 1.15, 1.4].includes(d)), [2.32, 1.92, 2.32]);
+    // The curse waits until “Hobaaa!” has finished.
+    const hobaa = afterSpin.find((l) => Math.abs(l.duration - 1.92) < 0.01);
+    assert(Math.abs(afterSpin.at(-1).at - hobaa.at - 1.92) < 0.01);
   }
   const cdp = await p.context().newCDPSession(p);
   await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true });
   await p.setViewportSize({ width: 390, height: 844 });
   await p.reload();
+  await loaded();
   await shot('mobile');
   const tap = async (x, y, endX, endY) => {
     for (const [type, touchPoints] of [

@@ -1,7 +1,12 @@
 import firstLine from '../audio/haydebre.mp3';
 import secondLine from '../audio/ezelim gafilleri.mp3';
 import spinLine from '../audio/hobaaa.mp3';
-import speedLine from '../audio/cekiln yoldan deyyuslar.mp3';
+import killLine from '../audio/cekiln yoldan deyyuslar.mp3';
+import fallLine from '../audio/eyvayyandik.mp3';
+import recordLine from '../audio/osmanliduramaz.mp3';
+import menuLine from '../audio/anamenupala.mp3';
+import quipA from '../audio/senisteben.mp3';
+import quipB from '../audio/fermanpadisahindir.mp3';
 import { effectSamples } from './effects.js';
 
 export class AudioFX {
@@ -14,29 +19,54 @@ export class AudioFX {
   music(mode) {
     const track = this.track;
     if (!track) return;
-    clearInterval(this.fade);
     const audible = this.enabled && this.musicEnabled && !document.hidden;
+    // A crash fades the fanfare out. The next run starts it from the top
+    // and fades it back in.
+    if (mode === 'fall' || mode === 'end') {
+      this.silenced = true;
+      if (!track.paused) this.fadeTo(0, 1400, () => track.pause());
+      return;
+    }
     if (!audible) {
+      clearInterval(this.fade);
       track.pause();
       return;
     }
     const target = this.lines ? 0.23 : mode === 'menu' || mode === 'intro' ? 0.75 : 1;
-    if (track.paused) {
+    if (this.silenced) {
+      this.silenced = false;
+      clearInterval(this.fade);
+      track.currentTime = 0;
+      track.volume = 0;
+      track.play().catch(() => this.indicate());
+      this.fadeTo(target, 1600);
+    } else if (track.paused) {
+      clearInterval(this.fade);
       track.volume = target;
       track.play().catch(() => this.indicate());
-    } else if (track.volume !== target) {
-      const start = performance.now(),
-        volume = track.volume;
-      this.fade = setInterval(() => {
-        const remaining = Math.max(0, 1 - (performance.now() - start) / (target === 0.23 ? 90 : 430));
-        track.volume = target + remaining * (volume - target);
-        if (!remaining) clearInterval(this.fade);
-      }, 30);
-    }
+    } else if (track.volume !== target) this.fadeTo(target, target === 0.23 ? 90 : 430);
+  }
+  fadeTo(target, ms, done) {
+    const track = this.track;
+    clearInterval(this.fade);
+    const start = performance.now(),
+      volume = track.volume;
+    this.fade = setInterval(() => {
+      const remaining = Math.max(0, 1 - (performance.now() - start) / ms);
+      track.volume = target + remaining * (volume - target);
+      if (!remaining) {
+        clearInterval(this.fade);
+        done?.();
+      }
+    }, 30);
+  }
+  // On while it plays, and also while it waits silenced for the next run.
+  musicOn() {
+    return !this.track.paused || (this.silenced && this.enabled && this.musicEnabled);
   }
   indicate() {
     const button = document.getElementById('music');
-    const on = !this.track.paused;
+    const on = this.musicOn();
     button.setAttribute('aria-pressed', String(on));
     button.title = on ? 'Musikiyi sustur' : 'Musikiyi çal';
     button.setAttribute('aria-label', button.title);
@@ -49,7 +79,18 @@ export class AudioFX {
       this.out.connect(this.ctx.destination);
     }
     if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
-    for (const [name, data] of [['spin', spinLine], ['speed', speedLine]]) {
+    this.decodeCalls();
+  }
+  decodeCalls() {
+    for (const [name, data] of [
+      ['spin', spinLine],
+      ['kill', killLine],
+      ['fall', fallLine],
+      ['record', recordLine],
+      ['menu', menuLine],
+      ['quipA', quipA],
+      ['quipB', quipB],
+    ]) {
       if (this.calls.has(name)) continue;
       this.calls.set(name, this.ctx.decodeAudioData(data.slice().buffer).catch((error) => {
         console.warn('Nida yüklenemedi', name, error);
@@ -57,11 +98,48 @@ export class AudioFX {
       }));
     }
   }
+  // Decode every voice line and render every effect before the first run.
+  // An AudioContext created before a gesture stays suspended until wake().
+  async prepare() {
+    if (!window.AudioContext) return;
+    try {
+      this.ctx ??= new AudioContext();
+      if (!this.out) {
+        this.out = this.ctx.createGain();
+        this.out.connect(this.ctx.destination);
+      }
+      for (const action of ['spin', 'strike', 'smash']) this.effect(action);
+      this.decodeCalls();
+      this.prepareLines();
+      await Promise.all([...this.calls.values(), this.clips]);
+    } catch (e) {
+      console.warn('Sesler önceden hazırlanamadı', e);
+    }
+  }
+  effect(action) {
+    if (!this.buffers.has(action)) {
+      const ctx = this.ctx,
+        pcm = effectSamples(action, ctx.sampleRate);
+      const buffer = ctx.createBuffer(2, pcm[0].length, ctx.sampleRate);
+      pcm.forEach((samples, i) => buffer.copyToChannel(samples, i));
+      this.buffers.set(action, buffer);
+    }
+    return this.buffers.get(action);
+  }
   stopShouts() {
     for (const voice of this.voices.values()) if (voice.buffer) voice.stop();
     this.voices.clear();
   }
-  async shout(name) {
+  speaking(name) {
+    return this.voices.has(name);
+  }
+  // Nobody is talking: no voice line and no opening dialogue.
+  quiet() {
+    return !this.voices.size && !this.lines;
+  }
+  // Play a voice line. With `after`, wait for that line to finish first so
+  // two lines never talk over each other.
+  async shout(name, after) {
     if (!this.enabled || !this.ctx) return;
     const previous = this.voices.get(name);
     if (previous?.buffer) previous.stop();
@@ -74,7 +152,9 @@ export class AudioFX {
     source.onended = () => {
       if (this.voices.get(name) === source) this.voices.delete(name);
     };
-    source.start();
+    const at = Math.max(this.ctx.currentTime, this.voices.get(after)?.ends || 0);
+    source.ends = at + clip.duration;
+    source.start(at);
   }
   stopLines() {
     this.lines?.forEach((node) => node.stop());
@@ -136,14 +216,8 @@ export class AudioFX {
     if (!this.ctx || !this.enabled) return;
     const ctx = this.ctx;
     if (['spin', 'strike', 'smash'].includes(action)) {
-      if (!this.buffers.has(action)) {
-        const pcm = effectSamples(action, ctx.sampleRate);
-        const buffer = ctx.createBuffer(2, pcm[0].length, ctx.sampleRate);
-        pcm.forEach((samples, i) => buffer.copyToChannel(samples, i));
-        this.buffers.set(action, buffer);
-      }
       const source = ctx.createBufferSource();
-      source.buffer = this.buffers.get(action);
+      source.buffer = this.effect(action);
       if (action === 'spin') {
         this.stopWind();
         const gain = ctx.createGain();

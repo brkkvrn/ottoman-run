@@ -288,6 +288,22 @@ export function world(scene) {
   const templates = new Map();
   for (const s of [-1, 1])
     for (const a of [Math.PI / 2, Math.PI / 4]) templates.set(s * a, corner(s * a, material, lantern));
+  // Every road piece is built from its key, either on demand or ahead of
+  // time while the loading screen is up.
+  function build(key) {
+    if (!templates.has(key)) {
+      const [id, k, gap] = key.split('_');
+      templates.set(
+        key,
+        key === 'bazaar'
+          ? segment(flags, 0, 'market', material)
+          : key.startsWith('open')
+            ? segment(flags, +key.slice(4), 'open', material)
+            : passage(+id, +k, material, gap === 'true'),
+      );
+    }
+    return templates.get(key);
+  }
   const blocks = Array.from({ length: 10 }, () => ({ cache: new Map() }));
   function block(slot, sim, index, local) {
     const at = index * TILE,
@@ -301,14 +317,7 @@ export function world(scene) {
     const key = bend || (border ? 'open' + k : entry ? 'bazaar' : id + '_' + k + '_' + gap);
     if (key !== slot.key) {
       if (slot.mesh) scene.remove(slot.mesh);
-      if (!templates.has(key)) {
-        const template =
-          border || entry
-            ? segment(flags, k, entry ? 'market' : 'open', material)
-            : passage(id, k, material, gap);
-        templates.set(key, template);
-      }
-      if (!slot.cache.has(key)) slot.cache.set(key, templates.get(key).clone());
+      if (!slot.cache.has(key)) slot.cache.set(key, build(key).clone());
       slot.key = key;
       slot.mesh = place(scene, slot.cache.get(key));
       slot.mesh.matrixAutoUpdate = false;
@@ -322,6 +331,11 @@ export function world(scene) {
     slot.mesh.matrixWorldNeedsUpdate = true;
   }
   const models = new Map();
+  function prop(kind, wide) {
+    const key = kind + (wide ? '_wide' : '');
+    if (!models.has(key)) models.set(key, hazard(kind, wide));
+    return models.get(key);
+  }
   const pool = new Map(),
     coins = coin(),
     dummy = new T.Object3D();
@@ -354,6 +368,8 @@ export function world(scene) {
   );
   shards.frustumCulled = false;
   shards.count = 0;
+  // Create the colour attribute now so the first smash needs no new shader.
+  shards.setColorAt(0, new T.Color());
   scene.add(shards);
   let pieces = [];
   function shatter(o, sim) {
@@ -444,11 +460,7 @@ export function world(scene) {
         dummy.updateMatrix();
         coins.setMatrixAt(id++, dummy.matrix);
       } else {
-        if (!pool.has(o)) {
-          const key = o.kind + (o.wide ? '_wide' : '');
-          if (!models.has(key)) models.set(key, hazard(o.kind, o.wide));
-          pool.set(o, place(scene, models.get(key).clone()));
-        }
+        if (!pool.has(o)) pool.set(o, place(scene, prop(o.kind, o.wide).clone()));
         const model = pool.get(o);
         model.rotation.y = yaw;
         model.position.set(x, base, z);
@@ -479,5 +491,54 @@ export function world(scene) {
         s.visible = s.life > 0;
       }
   }
-  return { draw, burst, shatter };
+  // Loading work, one job per district so the loading bar can follow it.
+  function stock() {
+    const jobs = districts.map((d, id) => ({
+      label: d.name,
+      run() {
+        for (let k = 0; k < 4; k++) for (const gap of [false, true]) build(id + '_' + k + '_' + gap);
+        for (const kind of [d.low, d.high, d.solid]) prop(kind, false);
+        if (d.high !== 'cargo') prop(d.high, true);
+      },
+    }));
+    jobs.unshift({
+      label: 'Yollar',
+      run() {
+        build('bazaar');
+        for (let k = 0; k < 4; k++) build('open' + k);
+        for (const kind of ['raider', 'cannon', 'drum', 'trolley', 'seal']) prop(kind, false);
+        for (const kind of ['gap', 'roller']) prop(kind, true);
+      },
+    });
+    return jobs;
+  }
+  // Draw every model, effect and texture once while the loading screen
+  // covers the canvas. The GPU then compiles each shader variant and
+  // uploads all geometry and images before the first run, not during it.
+  async function warm(renderer, camera) {
+    const stage = new T.Group();
+    for (const t of templates.values()) stage.add(t);
+    for (const m of models.values()) stage.add(m);
+    scene.add(stage);
+    const saved = [];
+    scene.traverse((o) => {
+      saved.push([o, o.visible, o.frustumCulled, o.count]);
+      o.visible = true;
+      o.frustumCulled = false;
+      if (o.isInstancedMesh && !o.count) o.count = 1;
+    });
+    await renderer.compileAsync(scene, camera);
+    renderer.render(scene, camera);
+    // Reading a pixel waits until the GPU has finished all of that work.
+    const gl = renderer.getContext();
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+    for (const [o, visible, culled, count] of saved) {
+      o.visible = visible;
+      o.frustumCulled = culled;
+      if (o.isInstancedMesh) o.count = count;
+    }
+    stage.clear();
+    scene.remove(stage);
+  }
+  return { draw, burst, shatter, stock, warm };
 }

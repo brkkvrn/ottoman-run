@@ -853,3 +853,77 @@ h2 {
     font-size: clamp(22px, 6.4vw, 27px);
   }
 }
+#loader {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 1.1em;
+  background:
+    radial-gradient(ellipse at 50% 42%, #4a2638 0%, #2a1830 55%, #160d20 100%);
+  text-align: center;
+  transition:
+    opacity 0.6s ease,
+    visibility 0.6s;
+}
+.loaded #loader {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+#loader h1 {
+  margin: 0;
+  font-size: min(1.7vw, 2.6dvh);
+}
+#loader .bar {
+  width: min(78vw, 22em);
+  height: 0.55em;
+  padding: 2px;
+  border: 1.5px solid #ffcf7099;
+  border-radius: 1em;
+  background: #12091b;
+  box-shadow: 0 0 0 4px #2b1530;
+}
+#loader .bar i {
+  display: block;
+  height: 100%;
+  border-radius: 1em;
+  background: linear-gradient(90deg, #e77419, #ffd664 70%, #fff1b8);
+  box-shadow: 0 0 12px #ffb32977;
+  /* Scaling runs on the compositor, so the bar moves during heavy steps. */
+  transform: scaleX(var(--part, 0));
+  transform-origin: left;
+  transition: transform 0.25s ease-out;
+}
+#loader p {
+  display: flex;
+  gap: 0.6em;
+  margin: 0;
+  color: #ffe3a3;
+  font-size: clamp(15px, 2.4vh, 21px);
+  letter-spacing: 0.08em;
+}
+#loader b {
+  color: var(--gold);
+  font-variant-numeric: tabular-nums;
+}
+@media (max-aspect-ratio: 1/1) {
+  #loader h1 {
+    font-size: 2.6vw;
+  }
+}
+[data-mode='menu'] #stage {
+  cursor: grab;
+}
+#stage.grabbing {
+  cursor: grabbing;
+}
+/* Only the menu's controls take input; drags elsewhere reach Pala Rıza. */
+#menu {
+  pointer-events: none;
+}
+#menu button {
+  pointer-events: auto;
+}

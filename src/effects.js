@@ -3,7 +3,7 @@ import { SPIN, randomStream } from './runner.js';
 // Render short mono-compatible stereo effects once. No audio files or audio
 // work on the physics thread when an obstacle actually gets hit.
 export function effectSamples(kind, rate = 44100) {
-  const duration = { spin: SPIN, strike: 0.44, smash: 0.72 }[kind];
+  const duration = { spin: SPIN, strike: 1.15, smash: 1.4 }[kind];
   const length = Math.round(rate * duration);
   const left = new Float32Array(length),
     right = new Float32Array(length);
@@ -44,6 +44,44 @@ export function effectSamples(kind, rate = 44100) {
       );
     });
   }
+  // A small Schroeder room: parallel damped combs, then two allpasses. The
+  // tail gives each hit a place in the street instead of a dry click.
+  function reverb(wet, size) {
+    const scale = (rate / 44100) * size;
+    [left, right].forEach((x, c) => {
+      const out = new Float32Array(length);
+      for (const base of [1557, 1617, 1491, 1422, 1277, 1356]) {
+        const d = Math.round((base + c * 23) * scale),
+          buf = new Float32Array(d);
+        let j = 0,
+          store = 0;
+        for (let i = 0; i < length; i++) {
+          const y = buf[j];
+          store = y * 0.72 + store * 0.28;
+          buf[j] = x[i] + store * 0.8;
+          out[i] += y / 6;
+          j = (j + 1) % d;
+        }
+      }
+      for (const base of [556, 441, 341]) {
+        const d = Math.round((base + c * 23) * scale),
+          buf = new Float32Array(d);
+        let j = 0;
+        for (let i = 0; i < length; i++) {
+          const b = buf[j],
+            y = -out[i] + b;
+          buf[j] = out[i] + b * 0.5;
+          out[i] = y;
+          j = (j + 1) % d;
+        }
+      }
+      for (let i = 0; i < length; i++) x[i] += out[i] * wet;
+    });
+    // Close the tail before the buffer ends so it never clicks.
+    const fade = Math.round(rate * 0.12);
+    for (const x of [left, right])
+      for (let i = 0; i < fade; i++) x[length - 1 - i] *= i / fade;
+  }
   if (kind === 'spin') {
     const sweep = (t, u) => {
       const pass = Math.sin(tau * u) ** 2;
@@ -63,40 +101,72 @@ export function effectSamples(kind, rate = 44100) {
       }
     }
   } else if (kind === 'strike') {
-    // Rapid pitch drop and a short, dry slap followed by the body flying off.
+    // The blade arm whips in, lands a heavy blow, the raider tumbles away
+    // with a falling whoosh and hits the cobbles far down the street.
+    air(0, 0.075, -0.3, 260, 3200, 0.55, (t, u) => [u ** 2, 0.7 + 0.6 * u]);
+    // Body blow: a pitch-dropping sub thump under a fat mid punch.
     layer(
+      0.06,
+      0.42,
       0,
-      0.27,
-      0,
-      (t) => 1.32 * Math.exp(-23 * t) * Math.sin(tau * (61 * t + 4.4 * (1 - Math.exp(-58 * t)))),
+      (t) => 1.5 * Math.exp(-t * 9.5) * Math.sin(tau * (38 * t + (70 / 26) * (1 - Math.exp(-t * 26)))),
     );
-    air(0, 0.107, 0, 310, 6800, 1.4, (t) => [Math.exp(-60 * t), 1]);
-    knock(0.012, 156, 0.032, 0.49);
+    layer(0.06, 0.2, 0, (t) => 0.75 * Math.exp(-t * 30) * Math.sin(tau * 118 * t + 2.2 * Math.exp(-t * 80)));
+    knock(0.062, 186, 0.045, 0.55);
+    // Crack of contact and cloth snapping on the impact.
+    air(0.06, 0.05, 0, 900, 7600, 1.55, (t) => [Math.exp(-t * 95), 1]);
+    air(0.07, 0.16, 0.15, 520, 2900, 0.62, (t) => [Math.exp(-t * 24), 1.2]);
+    // Flight: a whoosh that sweeps across and drops in pitch as he flies off.
     air(
-      0.042,
-      0.395,
-      (u) => 0.76 * u,
-      95,
-      1230,
-      0.88,
-      (t, u) => [Math.sin(Math.PI * u) ** 1.5, 1.15 - 0.95 * u],
+      0.1,
+      0.62,
+      (u) => -0.2 + 0.95 * u,
+      120,
+      1700,
+      1.05,
+      (t, u) => [Math.sin(Math.PI * u ** 0.7) ** 1.4 * (1 - 0.55 * u), 1.35 - 1.05 * u],
     );
+    // Distant landing: a soft thud and a short skid of grit.
+    layer(0.66, 0.3, 0.55, (t) => 0.42 * Math.exp(-t * 18) * Math.sin(tau * (52 * t + 1.2 * Math.exp(-t * 40))));
+    knock(0.665, 132, 0.03, 0.2, 0.55);
+    air(0.68, 0.24, 0.6, 300, 2600, 0.24, (t, u) => [Math.exp(-t * 9) * (1 - u), 1]);
+    reverb(0.34, 1.05);
   } else if (kind === 'smash') {
-    // A hollow box, splitting joints, then diminishing off-centre impacts.
-    knock(0, 119, 0.057, 0.78);
-    knock(0.016, 244, 0.029, 0.43);
-    for (let i = 0; i < 17; i++) {
-      const at = 0.195 * (i / 17) ** 1.4,
-        pan = rnd() - 0.5;
-      const v = 0.95 - i * 0.034;
-      air(at, 0.085, pan, 620, 5900, v, (t) => [Math.exp(-t * 92), 1]);
-      knock(at, 380 + 720 * rnd(), 0.006 + 0.007 * rnd(), 0.36 * v, pan);
+    // A crate bursts: heavy crunch, splitting grain, then boards, slats and
+    // brass fittings clatter down around the runner.
+    layer(0, 0.36, 0, (t) => 1.25 * Math.exp(-t * 12) * Math.sin(tau * (46 * t + 1.6 * (1 - Math.exp(-t * 34)))));
+    knock(0, 104, 0.075, 0.95);
+    knock(0.008, 212, 0.04, 0.6, -0.15);
+    knock(0.014, 331, 0.026, 0.42, 0.2);
+    air(0, 0.07, 0, 700, 8200, 1.65, (t) => [Math.exp(-t * 70), 1]);
+    // Splintering: dense crackle that thins out.
+    for (let i = 0; i < 46; i++) {
+      const at = 0.006 + 0.32 * (i / 46) ** 1.7,
+        pan = (rnd() - 0.5) * 1.3,
+        v = 0.85 * (1 - i / 52);
+      air(at, 0.03 + 0.03 * rnd(), pan, 1200, 9000, v * 0.7, (t) => [Math.exp(-t * (140 + 90 * rnd())), 1]);
+      if (i % 2 === 0) knock(at, 520 + 1300 * rnd(), 0.004 + 0.006 * rnd(), 0.3 * v, pan);
     }
-    for (const [i, at] of [0.149, 0.214, 0.259, 0.331, 0.353, 0.411, 0.487, 0.565].entries()) {
-      const p = (i % 2 ? 1 : -1) * (0.31 + 0.51 * rnd());
-      knock(at, 235 + 455 * rnd(), 0.017 + 0.013 * rnd(), 0.39 - 0.036 * i, p);
-      air(at, 0.04, p, 410, 4400, 0.29, (t) => [Math.exp(-t * 128), 1]);
+    // Falling boards: hollow wooden knocks, each a little quieter and lower.
+    const boards = [0.2, 0.27, 0.36, 0.41, 0.5, 0.58, 0.63, 0.74, 0.86, 0.97];
+    for (const [i, at] of boards.entries()) {
+      const pan = (i % 2 ? 1 : -1) * (0.25 + 0.6 * rnd()),
+        v = 0.62 * (1 - i / 12);
+      knock(at, 150 + 230 * rnd(), 0.03 + 0.03 * rnd(), v, pan);
+      knock(at + 0.004, 600 + 700 * rnd(), 0.008, v * 0.45, pan);
+      air(at, 0.06, pan, 380, 4200, v * 0.55, (t) => [Math.exp(-t * 70), 1]);
     }
+    // Brass fittings ring briefly when they hit the stone.
+    for (const [at, hz, pan] of [
+      [0.31, 2380, 0.5],
+      [0.55, 3120, -0.6],
+      [0.79, 2710, 0.35],
+    ])
+      layer(at, 0.5, pan, (t) => {
+        const a = tau * hz * t;
+        return 0.11 * Math.exp(-t * 9) * (Math.sin(a) + 0.6 * Math.sin(a * 2.76) + 0.35 * Math.sin(a * 5.4));
+      });
+    reverb(0.3, 0.95);
   } else throw Error('Unknown effect ' + kind);
   for (const channel of [left, right])
     for (let i = 0; i < length; i++) channel[i] = 0.85 * Math.tanh(1.38 * channel[i]);

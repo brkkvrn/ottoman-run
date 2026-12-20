@@ -170,7 +170,13 @@ export class Runner {
       this.emit('jump');
     }
   }
+  // Split a step when the runner covers more than 40 cm in it, so contact
+  // checks never skip over an obstacle or a coin at very high speed.
   step(dt) {
+    const n = Math.max(1, Math.ceil((this.speed * dt) / 0.4));
+    for (let i = 0; i < n && !this.dead; i++) this.tick(dt / n);
+  }
+  tick(dt) {
     if (this.dead) return;
     this.time += dt;
     this.grace = Math.max(0, this.grace - dt);

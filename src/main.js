@@ -3,6 +3,7 @@ import { Runner, LANE, STEP, clamp, mix, RECOVER } from './runner.js';
 import { world } from './world.js';
 import { makeHero, runUp, RUN_UP_TIME } from './hero.js';
 import { AudioFX } from './audio.js';
+import { makeBubble } from './bubble.js';
 import { district, districts, action, breakable, pickup, elevation } from './journey.js';
 const $ = (id) => document.getElementById(id);
 const stage = $('stage'),
@@ -16,12 +17,18 @@ try {
     powerPreference: 'high-performance',
   });
 } catch (err) {
-  $('error').hidden = false;
+  fail();
   throw err;
+}
+function fail() {
+  $('loader')?.remove();
+  $('error').hidden = false;
 }
 const env = world(scene),
   audio = new AudioFX();
-let pose;
+let pose,
+  bubble,
+  loaded = false;
 const FIRST_STEP = 2.15,
   INTRO = FIRST_STEP + RUN_UP_TIME;
 let introTime = 0;
@@ -40,14 +47,32 @@ try {
   record = Number(localStorage.getItem('ottoman:best')) || 0;
 } catch {}
 $('record').textContent = fmt(record);
-let shoutedDuringHold = false;
+const CURSE_REST = 10;
+// Now and then during a run Rıza says one of his two sayings at random.
+const QUIPS = ['quipA', 'quipB'];
+const quipDelay = (first) => (first ? 25 : 30) + Math.random() * (first ? 15 : 20);
+let nextQuip = quipDelay(true),
+  lastQuip;
+let shoutedDuringHold = false,
+  cursedThisSpin = false,
+  cursedAt = -Infinity,
+  recordCalled = false;
 const simulation = new Runner((type, obj) => {
   audio.play(type);
-  if (type === 'spin' && !shoutedDuringHold) {
-    audio.shout('spin');
-    shoutedDuringHold = simulation.spinHeld;
+  if (type === 'spin') {
+    cursedThisSpin = false;
+    if (!shoutedDuringHold) {
+      audio.shout('spin');
+      shoutedDuringHold = simulation.spinHeld;
+    }
   }
-  if (type === 'speed') audio.shout('speed');
+  // One curse per attack, however many raiders it throws, and then a
+  // 10 second rest: strikes in between stay silent.
+  if (type === 'strike' && !cursedThisSpin && simulation.time >= cursedAt + CURSE_REST) {
+    cursedThisSpin = true;
+    cursedAt = simulation.time;
+    audio.shout('kill', 'spin');
+  }
   if (type === 'smash') env.shatter(obj, simulation);
   if (type === 'strike') env.burst(obj.lane * LANE, 1.35, simulation.distance - obj.at, 17, 0xffae3f);
   if (type === 'seal' || type === 'save')
@@ -57,6 +82,7 @@ const simulation = new Runner((type, obj) => {
   if (type === 'hit') {
     impact = 0;
     state('fall');
+    audio.shout('fall');
     env.burst(simulation.x, 1, 0.2, 19, 0xff7842);
     record = Math.max(record, simulation.score);
     $('record').textContent = fmt(record);
@@ -184,15 +210,20 @@ function state(next) {
   document.activeElement?.blur();
 }
 function start() {
-  if (mode === 'intro' || mode === 'play' || mode === 'fall') return;
+  if (!loaded || mode === 'intro' || mode === 'play' || mode === 'fall') return;
   audio.wake();
   if (mode !== 'pause') {
     audio.stopLines();
     simulation.reset();
     acc = 0;
     impact = 0;
+    recordCalled = false;
+    cursedAt = -Infinity;
+    nextQuip = quipDelay(true);
   }
   if (mode === 'menu') {
+    pose.yaw = turnSpeed = 0;
+    audio.stopShouts();
     introTime = 0;
     $('curtain').style.cssText = '';
     state('intro');
@@ -203,6 +234,7 @@ function start() {
   updateHud();
 }
 function menu() {
+  pose.yaw = turnSpeed = 0;
   audio.stopLines();
   simulation.reset();
   impact = 0;
@@ -228,7 +260,7 @@ $('spin').onclick = (e) => {
   if (!e.detail && mode === 'play') simulation.input('spin');
 };
 function select(delta) {
-  if (mode !== 'menu') return;
+  if (!loaded || mode !== 'menu') return;
   const id = (simulation.startDistrict + delta + districts.length) % districts.length;
   simulation.reset(Date.now(), id);
   $('placeName').textContent = districts[id].name;
@@ -258,7 +290,7 @@ $('sound').onclick = () => sound(!audio.enabled);
 if (audio.track) {
   audio.track.onplaying = audio.track.onpause = () => audio.indicate();
   $('music').onclick = () => {
-    audio.musicEnabled = audio.track.paused;
+    audio.musicEnabled = !audio.musicOn();
     if (!audio.enabled) sound(true);
     else audio.music(mode);
     audio.indicate();
@@ -310,6 +342,7 @@ const keys = {
   KeyD: 'right',
 };
 window.addEventListener('keydown', (e) => {
+  if (!loaded) return;
   if (e.altKey || e.ctrlKey || e.metaKey) return;
   if (e.target instanceof HTMLButtonElement && (e.code === 'Enter' || e.code === 'Space')) return;
   if (!keys[e.code] && !['Escape', 'KeyP', 'Enter'].includes(e.code)) return;
@@ -335,6 +368,48 @@ window.addEventListener('keydown', (e) => {
 window.addEventListener('keyup', (e) => {
   if (e.code === 'KeyF') spinInput('keyboard', false);
 });
+// In the menu, drag Pala Rıza to turn him around. A good turn makes him speak.
+let grab,
+  turnSpeed = 0;
+stage.addEventListener('pointerdown', (e) => {
+  if (mode !== 'menu' || !loaded) return;
+  grab = { id: e.pointerId, x: e.clientX, turned: 0, time: performance.now() };
+  stage.setPointerCapture(e.pointerId);
+  stage.classList.add('grabbing');
+  audio.wake();
+});
+stage.addEventListener('pointermove', (e) => {
+  if (grab?.id !== e.pointerId) return;
+  const now = performance.now(),
+    turn = ((e.clientX - grab.x) / innerWidth) * 7;
+  pose.yaw += turn;
+  turnSpeed = turn / Math.max(0.008, (now - grab.time) / 1000);
+  grab.x = e.clientX;
+  grab.time = now;
+  grab.turned += Math.abs(turn);
+  if (grab.turned > 0.6 && !grab.spoke && !audio.speaking('menu')) {
+    grab.spoke = true;
+    audio.shout('menu');
+  }
+});
+for (const event of ['pointerup', 'pointercancel'])
+  stage.addEventListener(event, (e) => {
+    if (grab?.id !== e.pointerId) return;
+    if (performance.now() - grab.time > 80) turnSpeed = 0;
+    grab = null;
+    stage.classList.remove('grabbing');
+  });
+function settleTurn(dt) {
+  if (grab || !pose.yaw) return;
+  // Let a flick coast, then swing back to face the camera.
+  pose.yaw += turnSpeed * dt;
+  turnSpeed *= Math.exp(-dt * 3.2);
+  if (Math.abs(turnSpeed) < 1.2) {
+    const home = Math.round(pose.yaw / (2 * Math.PI)) * 2 * Math.PI;
+    pose.yaw += (home - pose.yaw) * (1 - Math.exp(-dt * 3.5));
+    if (Math.abs(home - pose.yaw) < 1e-3) pose.yaw = turnSpeed = 0;
+  }
+}
 let touch;
 stage.addEventListener('pointerdown', (e) => {
   if (mode === 'play') {
@@ -391,7 +466,8 @@ function camera() {
   const menuHeight = portrait ? 6.35 : 4.08,
     menuZ = portrait ? 6.55 : 5.6;
   const menuFov = (Math.atan(menuHeight / (2 * menuZ)) * 360) / Math.PI;
-  const fov = (portrait ? 67 : 57) + (simulation.speed - 8) * 0.63;
+  // Widen with speed, easing off so the view never bends at any speed.
+  const fov = (portrait ? 67 : 57) + 19 * (1 - Math.exp(-Math.max(0, simulation.speed - 8) / 21));
   const shake = mode === 'fall' ? Math.sin(impact * 71) * 0.088 * (1 - impact) : 0;
   cam.fov = mix(fov, menuFov, t);
   const follow = clamp(1 - a * 0.93, 0.32, 0.74);
@@ -442,6 +518,19 @@ function draw(now) {
         simulation.step(STEP);
         acc -= STEP;
       }
+      // Announce a new best once per run, the moment it is passed.
+      if (!recordCalled && record > 0 && simulation.score > record) {
+        recordCalled = true;
+        audio.shout('record');
+      }
+      if (simulation.time >= nextQuip) {
+        if (audio.quiet()) {
+          const pick = QUIPS.filter((q) => q !== lastQuip);
+          lastQuip = pick[Math.floor(Math.random() * pick.length)];
+          audio.shout(lastQuip);
+          nextQuip = simulation.time + quipDelay(false);
+        } else nextQuip = simulation.time + 1.5;
+      }
       updateHud();
     } else if (mode === 'fall') {
       impact = clamp(impact + dt * (simulation.falling ? 1.09 : 1.85));
@@ -457,20 +546,87 @@ function draw(now) {
       $('flash').style.opacity = Math.max(0, 1 - 2 * impact);
       if (impact >= 1) state('end');
     }
+    if (mode === 'menu') settleTurn(dt);
     const homeX = camera();
     pose(simulation, dt, time, front, homeX, impact, mode === 'intro' && !front ? INTRO - introTime : 0);
+    bubble.update(mode === 'menu' && audio.speaking('menu'), dt, time, { x: homeX, y: 2.15, z: 0 }, cam);
     env.draw(simulation, time, dt, front, cam);
   } else camera();
   renderer.render(scene, cam);
   requestAnimationFrame(draw);
 }
-makeHero(scene)
-  .then((model) => {
-    pose = model;
-    old = performance.now();
-    requestAnimationFrame(draw);
-  })
-  .catch((e) => {
-    console.error(e);
-    $('error').hidden = false;
-  });
+// The browser prepares gradients, shadows and glyphs the first time an
+// overlay is painted. Show each game screen for a few frames behind the
+// loader, which is kept a hair short of opaque so nothing gets skipped.
+async function warmInterface() {
+  const loader = $('loader'),
+    body = document.body;
+  const shown = ['guide', 'turn', 'result', 'curtain'].map((id) => $(id));
+  const wait = () => new Promise((done) => setTimeout(done, 60));
+  loader.style.opacity = 0.995;
+  $('guide').textContent = '↑  GEDİK  ·  ATLA';
+  $('turn').querySelector('span').textContent = 'SAĞ DÖNEMEÇ';
+  $('curtain').style.cssText = '--fade:0.5;--bars:8vh';
+  $('flash').style.opacity = 1;
+  updateHud();
+  for (const look of ['menu', 'intro', 'opening', 'play', 'charging', 'active', 'end']) {
+    body.dataset.mode = { opening: 'intro', charging: 'play', active: 'play' }[look] || look;
+    if (look === 'opening') $('curtain').style.setProperty('--fade', 0);
+    $('menu').inert = look !== 'menu';
+    $('music').setAttribute('aria-pressed', String(look !== 'menu'));
+    for (const el of shown) el.hidden = false;
+    $('spin').classList.toggle('charging', look === 'charging');
+    $('spin').classList.toggle('active', look === 'active');
+    $('title').textContent = 'Sefer Yarım Kaldı';
+    await wait();
+    await wait();
+  }
+  $('spin').classList.remove('charging', 'active');
+  $('flash').style.opacity = '';
+  $('curtain').style.cssText = '';
+  for (const el of shown) el.hidden = true;
+  body.dataset.mode = mode;
+  $('menu').inert = false;
+  if (audio.track) audio.indicate();
+  loader.style.opacity = '';
+}
+// Build, decode and draw everything once behind the loading screen, so the
+// run itself never stops to create a model, compile a shader or upload data.
+const nextTask = () => new Promise((done) => setTimeout(done, 0));
+async function load() {
+  const jobs = env.stock(),
+    total = jobs.length + 4;
+  let done = 0;
+  const step = async (text) => {
+    window.loading?.(0.5 + (0.5 * done++) / total, text);
+    await nextTask();
+  };
+  await step('Pala Rıza kuşanıyor');
+  pose = await makeHero(scene);
+  // The balloon paints its words with the page fonts, so wait for them.
+  await Promise.all(['900 150px Cinzel', '600 128px Barlow'].map((f) => document.fonts.load(f)));
+  bubble = makeBubble(scene);
+  for (const job of jobs) {
+    await step(job.label + ' kuruluyor');
+    job.run();
+  }
+  await step('Sesler akort ediliyor');
+  await audio.prepare();
+  await step('Kandiller yakılıyor');
+  camera();
+  pose(simulation, 0, 0, front, 0, 0);
+  env.draw(simulation, 0, 0, front, cam);
+  await env.warm(renderer, cam);
+  await step('Sancaklar asılıyor');
+  await warmInterface();
+  window.loading?.(1, 'Sefer hazır');
+  loaded = true;
+  document.body.classList.add('loaded');
+  setTimeout(() => $('loader')?.remove(), 700);
+  old = performance.now();
+  requestAnimationFrame(draw);
+}
+load().catch((e) => {
+  console.error(e);
+  fail();
+});

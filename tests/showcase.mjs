@@ -7,8 +7,9 @@ const js = await build({
   stdin: {
     resolveDir: 'src',
     contents: readFileSync('src/main.js', 'utf8').replace(
-      'requestAnimationFrame(draw);\n  })',
-      `
+      'requestAnimationFrame(draw);\n}\nload()',
+      `requestAnimationFrame(draw);
+$('loader')?.remove();
 window.snap=(d,id,lane=0,profileSpeed=0)=>{
   simulation.reset(2,id);
   simulation.distance=d;
@@ -35,7 +36,8 @@ window.snap=(d,id,lane=0,profileSpeed=0)=>{
   renderer.render(scene,cam);
   if(profileSpeed)return stage.toDataURL()
 }
-  })`,
+}
+load()`,
     ),
   },
   bundle: true,
@@ -81,7 +83,7 @@ try {
     });
     await p.screenshot({ path: '.checks/surat.jpg', quality: 95 });
   } else
-    for (const [label, d, id] of [
+    for (const [label, d, id] of (process.env.ZONES ? JSON.parse(process.env.ZONES) : null) || [
       ['intro', 6, 0],
       ['bazaar', 16, 0],
       ['gate', 32, 0],
