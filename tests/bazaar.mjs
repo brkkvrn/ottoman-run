@@ -111,9 +111,10 @@ try {
   await advance(95);
   await advance(45);
   await shoot('slap-shop');
+  assert.match(await p.innerText('.bd-buy'), /Aç\s*1\.000/);
   await p.click('.bd-try');
   await buy();
-  assert.equal(await p.innerText('.bd-purse b'), '7.470');
+  assert.equal(await p.innerText('.bd-purse b'), '13.970');
   assert((await data()).owned.includes('slap1'));
   assert(await p.isDisabled('.bd-buy'));
   await select('necklace');
@@ -143,7 +144,7 @@ try {
   }
   await buy();
   assert.equal((await data()).equipped.necklace, 9);
-  assert.equal(await p.innerText('.bd-purse b'), '7.275');
+  assert.equal(await p.innerText('.bd-purse b'), '13.775');
   await open();
   await p.click('#optionsBtn');
   assert.equal(await p.inputValue('#op-music'), '41');
@@ -166,7 +167,7 @@ try {
   await dye(2);
   await p.click('.bd-list [data-id="2"]');
   await buy();
-  assert.equal(await p.innerText('.bd-purse b'), '7.275');
+  assert.equal(await p.innerText('.bd-purse b'), '13.775');
   await select('beads');
   await advance();
   await shoot('beads-v1');

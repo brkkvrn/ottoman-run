@@ -84,7 +84,7 @@ Kolyeler takımdan ayrı alınır. Altı taş renginin her biri için Hilâl 145
 
 Deneme modunda koşarken **H** veya **+4 Avuç** ile tek vuruşluk hak al. **T** ile vur veya avuç düğmesine dokun. Her vuruştan sonra tekrar doldurabilirsin. Bu işlem akçe harcamaz ve satın alma olarak kaydedilmez.
 
-Normal modda Bedesten’den 7.500 akçeye kalıcı olarak açılır. Parkurdaki dört avucu topla, **T** tuşuna bas veya ekrandaki avuca dokun. Rıza 3,6 saniye güç toplarken parkur ve diğer kudretlerin süreleri durur. Vuruş üç şeritte 20 metreye kadar engelleri ve düşmanları savurur. Yeni tokat için dört avuç daha topla. Bedesten’deki Dene düğmesi el hareketini gösterir.
+Normal modda Bedesten’den 1.000 akçeye kalıcı olarak açılır. Parkurdaki dört avucu topla, **T** tuşuna bas veya ekrandaki avuca dokun. Rıza 3,6 saniye güç toplarken parkur ve diğer kudretlerin süreleri durur. Vuruş üç şeritte 20 metreye kadar engelleri ve düşmanları savurur. Yeni tokat için dört avuç daha topla. Bedesten’deki Dene düğmesi el hareketini gösterir.
 
 ### Gazap ve kudret kartları
 

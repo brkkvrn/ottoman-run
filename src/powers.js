@@ -2,7 +2,7 @@ import { action, pickup } from './journey.js';
 // Keep the illustration slots stable when a card is retired.
 export const cardArt = ['slap', 'giant', 'horse', 'march', 'cannon', 'arrows', 'armor', 'purse'];
 export const deck = cardArt.filter((id) => id !== 'horse' && id !== 'slap');
-export const SLAP = { price: 7500, needed: 4, windup: 3.6, range: 20 };
+export const SLAP = { price: 1000, needed: 4, windup: 3.6, range: 20 };
 const passive = ['reach', 'duration', 'seal', 'combo'];
 export const standing = (o) => !o.taken && o.launched === undefined && !pickup(o);
 export const sight = (speed) => Math.min(180, Math.max(74, speed * 1.55));
