@@ -10,6 +10,14 @@ Tarayıcı testleri Windows'ta Direct3D 11 ile açılır. `tests/graphics.mjs` h
 
 `npm run test:game` ve `npm run smoke` test dosyalarını sırayla çalıştırır. Python model üretiminde OpenCV için iki, OpenMP ve BLAS kitaplıkları için birer iş parçacığı ayarlanır. Bu ayarlar yalnızca ilgili Python sürecinde geçerlidir.
 
+## Menzil Atlası ve günlük parkurlar
+
+Ana menüde menzil adına dokun veya **M** tuşuna bas. Her menzilin resmini, engel ipucunu, rekorunu ve kilit şartını burada görebilirsin. Oklarla gez. **Bu menzili seç** düğmesiyle otağa dönüp normal bir sefere çıkabilirsin.
+
+**Günün parkuru** seçtiğin menzili hemen başlatır. Her menzilin virajları ve engelleri aynı hız ayarıyla o gün boyunca aynı sırada gelir. Tarih cihazın yerel saatine göre değişir. Günlük rekor her menzil ve iki hız ayarı için ayrı tutulur. Deneme ve normal kayıtlar da ayrıdır. **Aynı parkur** ile tekrar oynarsan önceki seferin hızı ve yol düzeni korunur.
+
+Her menzilde **Firuze, Yakut ve Lacivert** olmak üzere üç nişan var. Ekranda nişan göründüğünde belirtilen şeride geç. Virajın sonundaki akçeleri izleyip nişana ayakta dokun. Her nişan 5 akçe kazandırır. Mehter Marşı sırasında ödül ikiye katlanır. Yarım kalan seferde aldığın nişanlar da atlasta kalır.
+
 ## Menzil rehberi
 
 Yeni arka planlar için [menzil manzaralarının görsel stiline ve panel eşleşmelerine](konseptler/menzil-manzaralari.md) bak.
@@ -29,6 +37,13 @@ Yeni arka planlar için [menzil manzaralarının görsel stiline ve panel eşle�
 
 Tek ok bir şerit, çift ok iki şerit değiştirmen gerektiğini gösterir. Viraj çıkışları sürate göre uzar. Her menzilde dört özel engel dizisi karışık sırayla gelir. İlk tanıtım bölümünden sonra tüm dizileri görmeden aynı dizi tekrar etmez.
 
+Yeni hareketli engellerde mavi yukarı ok zıplamayı, kırmızı aşağı ok kaymayı gösterir. Engelin yanında daima bir geçiş şeridi bulunur.
+
+| Hareket | Menzile özgü engeller |
+| --- | --- |
+| Zıpla | Haliç Tersanesi’nde ırgat, Galata Çatıları’nda rüzgârgülü, Yerebatan’da su çarkı, Suriçi’nde kalkanlar, Galata Köprüsü’nde balık tezgâhı |
+| Kay | Kapalıçarşı’da dokuma tezgâhı, Çinili Avlu’da çini göbek, Lale Bahçesi’nde çiçek kemeri, Boğaz Köprüsü’nde makara, Kız Kulesi’nde asma fener |
+
 ## Menzil düşmanları
 
 Kapalıçarşı’da Baharatçı, Haliç’te Tersaneci, Çinili Avlu’da Çinici, Galata çatılarında Çatı Hırsızı, Yerebatan’da Sarnıç Bekçisi, Lale Bahçesi’nde Laleci, Suriçi’nde Topçu, Boğaz Köprüsü’nde Boğaz Akıncısı, Galata Köprüsü’nde Balıkçı ve Kız Kulesi’nde Kule Beyi karşına çıkar. Her menzilde ayrıca kalkanlı nöbetçiler bulunur.
@@ -39,18 +54,33 @@ Higgsfield ile üretilen dört açılı kaynaklar `konseptler/dusmanlar` altınd
 
 | Hareket | Klavye | Dokunmatik |
 | --- | --- | --- |
+| Menüde Pala Rıza’dan replik dinle | Karaktere tıkla | Karaktere dokun |
 | Menüde Pala Rıza'yı döndür | Fareyle sürükle | Parmakla sürükle |
 | Sefere çık / yeniden başla | Enter veya Boşluk | Sefere Çık |
+| Menzil Atlası | M | Otağda menzil adına dokun |
+| Sonuç ekranında aynı parkuru tekrarla | R | Aynı parkur |
 | Şerit değiştir | ← → veya A D | Yana kaydır |
 | Sandığın üzerinden atla | ↑, W veya Boşluk | Yukarı kaydır |
 | Tentenin altından kay | ↓ veya S | Aşağı kaydır |
 | Dönerek hücum | F veya sol fare tuşuna bas ya da basılı tut | Oyun alanına çift dokun veya ↻ düğmesini kullan |
 | Gazap doldur (deneme) | G | Gazap göstergesine dokun |
+| Şahi Topu (deneme) | C | Gazap menüsünde Şahi Topu kartını seç |
+| Diğer kudretler (deneme) | V Truva, Z Zırh, K Kese, M Mehter | Gazap kartlarından seç |
+| Ok Yağmuru (deneme) | O | Gazap menüsünde Ok Yağmuru kartını seç |
 | Dört avuç doldur (deneme) | H | Gazap yanındaki +4 Avuç düğmesine dokun |
 | Osmanlı Tokadı | T | Dört avuç topladıktan sonra avuç simgesine dokun |
 | Mola ver / sürdür | Esc veya P | Duraklat simgesi / Sefere Devam |
 
 **Geçici deneme modu açık.** On menzilin tamamını oynayabilirsin. Deneme seferleri rekorunu, açtığın menzilleri ve son menzil seçimini değiştirmez. Kalıcı ilerlemeyle oynamak için adresi `index.html?test=0` ile bitir. Bu modda başta Kapalıçarşı açıktır. Yeni menzil için ilk hedef 800 metredir. Hedef her menzilde 150 metre artar. Galata Köprüsü’nde 2.000 metreyi tamamlayınca Kız Kulesi açılır.
+
+**Ayarlar** içinden bir sonraki yeni sefer için **80 km/sa sınırı** açılabilir. Varsayılan sürat artışı korunur. Sol el seçeneği hücum ve tokat düğmelerini sola taşır. Dokunmatik ekranlarda parmak kaydırma mesafesini kısa, normal veya uzun seçebilirsin. Engel ipucunun altındaki çizgi en yakın temas yaklaştıkça kısalır.
+
+### Standart oyun kolu
+
+- Otağda sağ ve sol ile menzili değiştir, Y ile atlası aç. Atlasta A seçer, Y günlük parkuru başlatır, B geri döner.
+- Koşuda sol çubuk veya yön tuşlarıyla şerit değiştir. A veya yukarı ile zıpla, B veya aşağı ile kay. X basılıyken hücum sürer. Tokat hazırsa Y ile vur.
+- Gazap kartını sağ ve sol ile seç, A ile onayla. Start mola verir. Sonuç ekranında X aynı parkuru tekrarlar. A ana düğmeyi çalıştırır, B otağa döner.
+- Harfler Xbox düzenindeki fiziksel konumları gösterir. Tarayıcıda standart düğme eşlemesi gerekir. Kol koparsa koşu duraklar. Bedesten ve ayarların tamamını kullanmak için fare veya dokunmatik ekran gerekir.
 
 ### Yol ayrımı ve hünerler
 
@@ -84,9 +114,11 @@ Kolyeler takımdan ayrı alınır. Altı taş renginin her biri için Hilâl 145
 
 Deneme modunda koşarken **H** veya **+4 Avuç** ile tek vuruşluk hak al. **T** ile vur veya avuç düğmesine dokun. Her vuruştan sonra tekrar doldurabilirsin. Bu işlem akçe harcamaz ve satın alma olarak kaydedilmez.
 
-Normal modda Bedesten’den 1.000 akçeye kalıcı olarak açılır. Parkurdaki dört avucu topla, **T** tuşuna bas veya ekrandaki avuca dokun. Rıza 3,6 saniye güç toplarken parkur ve diğer kudretlerin süreleri durur. Vuruş üç şeritte 20 metreye kadar engelleri ve düşmanları savurur. Yeni tokat için dört avuç daha topla. Bedesten’deki Dene düğmesi el hareketini gösterir.
+Normal modda Bedesten’den 1.000 akçeye kalıcı olarak açılır. Parkurdaki dört avucu topla, **T** tuşuna bas veya ekrandaki avuca dokun. Rıza 3,6 saniye güç toplarken parkur ve diğer kudretlerin süreleri durur. Tokat üç şeritte, virajlar dahil **200 metre** boyunca düşmanları savurur ve engelleri kırar. Boşluklardan yine atlaman gerekir. Düşmanlar havalanırken oyun kısa süreliğine ağır çekime geçer ve ardından önceki hızına döner. Yeni tokat için dört avuç daha topla. Bedesten’deki Dene düğmesi el hareketini gösterir.
 
 ### Gazap ve kudret kartları
+
+Sefer sırasında deneme tuşları kart hakkı harcamaz. Normal ilerleme modunda (`?test=0`) kapalıdır. Ana menüde M hâlâ Menzil Atlası’nı açar. Şahi Topu’nun ateşlenmesi sırasında parkur durur. Atış Rıza’nın kartı seçtiği andaki şeridini izler ve kutu, sütun ya da düşmanla temas ettiğinde isabet kaydedilir. İkinci bir kart seçme hakkı varsa atış tamamlanana kadar saklanır.
 
 Kartlar açıldığında dönüş rüzgârı, adımlar ve ortam sesleri durur. Müzik sürer ve başlamış replik tamamlanır. Kart seçerken dönüş tuşunu bırakırsan rüzgâr tekrar başlamaz.
 
@@ -97,7 +129,7 @@ Her beş düşmanda zaman yavaşlar ve seçim için durur. Üç karttan birine d
 | Truva Modu | 6 saniye büyür, hasar almadan engelleri ezersin. |
 | Mehter Marşı | 8 saniye süreyle zamanı %30 yavaşlatır. Akçe ve şan ikiye katlanır. |
 | Şahi Topu | Bulunduğun şeritte 65 metreyi temizler. |
-| Ok Yağmuru | Görüş alanındaki düşmanları indirir. |
+| Ok Yağmuru | Üç şeride altı salvo halinde 90 ok yağar. İlk iki saniye boyunca görüşe giren düşmanlar da hedef alınır. Her ek kademede düşman başına 25 şan daha kazanırsın. |
 | Yeniçeri Zırhı | İki ek can verir. |
 | Kese-i Hümayun | 10 saniye boyunca tüm şeritlerdeki akçeleri çeker. |
 
@@ -137,6 +169,8 @@ Sağ üstteki TR/EN düğmesi bütün menüleri, göstergeleri, ipuçlarını ve
 
 ## Pala Rıza
 
+Tüm fes renklerinde püskül baş kemiğindeki sabit düğüme bağlıdır. Kordon ve ipek teller koşuya, şerit değişimine, zıplamaya ve dönüşe gecikmeli tepki verir. Bedesten’de sarık seçilince püskül gizlenir. Dört açıdan hareket kontrolü için `node tests/fez.mjs` çalıştırılabilir.
+
 - `model/PalaRiza.html` modeli fare veya parmakla döndürüp yakınlaştırabileceğin bağımsız önizlemedir.
 - Önizlemede **Koş** ve **Yan görünüm** ile adımları profilden incele. **Diğer yan** karşı tarafa geçer. **Ayaklara odaklan** çarıkları yakınlaştırır. **Yavaş çekim** oynatma hızını dörtte bire indirir.
 - `model/PalaRiza.glb` tek bir iskelet, 20 kemik, 56.480 üçgen, üç malzeme ve gömülü JPEG doku içerir. Dört yerinde animasyon klibi `Idle`, `Run`, `Jump` ve `Slide` adlarını taşır. İleri hareket ve zıplama yüksekliği oyun mantığına aittir.
@@ -165,6 +199,14 @@ Sağ üstteki TR/EN düğmesi bütün menüleri, göstergeleri, ipuçlarını ve
 - `src/bedesten.js` ürünleri, takım önizlemesini ve envanteri yönetir. `src/garments.js` gömlek ve şalvarı modelin kumaş dokusu üzerinde renklendirir.
 
 ## Geliştirme
+
+- `node tests/slap-panels.mjs` üç yatay yakın planın açılışını, molayı, kapanışı ve oyun kamerasına geçişi masaüstü ve telefon boyutlarında sınar.
+- `node tests/slap-direction.mjs` sağ el, omuz ve gövdenin vuruşun ortasında yön değiştirmediğini denetler. Önden, yandan ve üstten görünümleri `.checks/slap-direction.jpg` dosyasına kaydeder.
+- `node tests/controller.mjs` sanal bir kol ile menüyü, kartları ve bağlantı kaybını denetler. `node tests/restore.mjs` WebGL görüntüsünün kaybını ve geri dönmesini sınar.
+- `npm run test:atlas` menzil seçimlerini, günlük seferi, aynı yolu tekrar oynamayı, Türkçe ve İngilizce gösterimi, kayıt ayrımını ve küçük telefon ekranlarını sınar.
+- `npm run test:calendar -- 2028` bir yıl boyunca gün gün tüm menzilleri iki hız ayarıyla sınar. Bu uzun test normal testlerden ayrı çalışır.
+- `node --test tests/route-safety.mjs` her menzili her iki hız kuralıyla kalkan yardımı olmadan koşar. `ROUTE_RUNS` her kombinasyon için kaç farklı yol sınanacağını belirler.
+- `npm run test:soak -- auto phone deneme` on menzili Chrome'da arka arkaya koşar. Testte ses kapalıdır. Ekran görüntüleri ve ölçüm örnekleri `.checks/deneme` altında tutulur. İlk parametre `auto`, `eco` veya `high`, ikinci parametre `phone` veya `desktop` olabilir. Varsayılan test kamerayı, animasyonları ve nişanları incelemek için çarpışma koruması kullanır. `PILOT=1` ile oyun girdileri üzerinden, normal çarpışma kurallarıyla oynar. `LIMITED=1` sürat sınırını açar. Testi tek başına çalıştırmak yaklaşık 17–21 dakika sürer. Çizim sıklığı sınırlandığından bu testin sonuçlarıyla cihazın en yüksek kare hızını ölçemezsin.
 
 `npm run test:expedition` parkur, hüner, menzil bitişi, tokat ve görev mantığını sınar. Ardından tarayıcıda sahneleri, Bedesten’i, profil ayrımını ve hava seçimini kontrol eder. `node tests/powers.mjs` Gazap menüsünde dönüş sesini tuş basılıyken ve tuş bırakıldığında sınar.
 

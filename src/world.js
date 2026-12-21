@@ -1,3 +1,7 @@
+import { makeAkce } from './akce.js';
+import { craft, animateCraft } from './crafts.js';
+import { finishGate } from './finish-art.js';
+import { insignia } from './insignia-art.js';
 import { touchDevice } from './graphics.js';
 import {
   T,
@@ -20,11 +24,14 @@ import {
 } from './shapes.js';
 import { followSun, lightActor, lightTile } from './sunlight.js';
 import { palmPickup } from './charge-shot.js';
+import { makeContactFlashes } from './slap-impact.js';
 import { LANE, randomStream, clamp } from './runner.js';
-import { landmark, waterway, flow } from './istanbul.js';
+import { makeWake } from './wake.js';
+import { makeBreeze } from './breeze.js';
+import { landmark, waterway, stirFlags } from './istanbul.js';
 import { powerFX } from './power-fx.js';
 import { sight } from './powers.js';
-import { createScenery } from './artwork.js';
+import { createScenery, usesBackdrop } from './artwork.js';
 import { cobbles, banner } from './art.js';
 import { bazaar, harbor, pavement, turnSigns } from './districts.js';
 import { TILE } from './route.js';
@@ -35,7 +42,7 @@ import { hazard, animateHazard } from './hazards.js';
 import { takeEnemy, returnEnemy, poseEnemy, warmEnemies } from './enemies.js';
 import { takeVendor, returnVendor, poseVendor, vendorTemplate } from './vendor.js';
 import { specials, trial, animateTrial, shopkeeper } from './trials.js';
-import { action, laneAt, elevation, district, districts, gapOnTile } from './journey.js';
+import { action, landmarks, laneAt, elevation, district, districts } from './journey.js';
 
 const stone = 0xab8165,
   sand = 0xeac797,
@@ -203,10 +210,10 @@ function segment(flags, k, district) {
   bake(g);
   return root;
 }
-function passage(id, k, bend = 0) {
+function passage(id, k, bend = 0, far = false) {
   const root = new T.Group(),
     g = group(root);
-  architecture(g, id, k, bend);
+  architecture(g, id, k, bend, far);
   if (id >= 6) landmark(root, g, id, k, bend);
   for (const s of [-1, 1]) {
     const x = 4.08 * s;
@@ -246,37 +253,13 @@ function passage(id, k, bend = 0) {
   }
   return root;
 }
-function coinFace() {
-  let g = new T.Group();
-  disc(g, 0xef8706, 0, 0, 0, 0.324, 0.117, 20);
-  for (const s of [-1, 1]) {
-    disc(g, 0xffbc10, 0, 0, 0.061 * s, 0.279, 0.015, 18);
-    ring(g, 0xffed61, 0, 0, 0.063 * s, 0.293, 0.031);
-    box(g, 0xffed62, 0, 0, 0.087 * s, 0.22, 0.22, 0.044).rotation.z = Math.PI / 4;
-  }
-  bake(g);
-  return g.children[0];
-}
-function coin(m) {
-  const coins = new T.InstancedMesh(
-    m.geometry,
-    new T.MeshStandardMaterial({
-      vertexColors: true,
-      map: m.material.map,
-      roughness: 0.3,
-      metalness: 0.27,
-      emissive: 0x713600,
-    }),
-    256,
-  );
-  coins.material.onBeforeCompile = m.material.onBeforeCompile;
-  coins.frustumCulled = false;
-  return coins;
-}
 export function world(scene, extras) {
   const scenery = createScenery(scene);
+  const arrival = finishGate(scene);
   const powers = powerFX(scene);
   const dust = slideDust(scene);
+  const wake = makeWake(scene);
+  const breeze = makeBreeze(scene);
   scene.fog = new T.FogExp2(0xffb982, 0.031);
   const hemi = new T.HemisphereLight(0xffefee, 0xb395c6, 1.55);
   scene.add(hemi);
@@ -311,10 +294,27 @@ export function world(scene, extras) {
   );
   sea.rotation.x = -Math.PI / 2;
   sea.material.transparent = true;
+  // Let the distant painted sea fade into crossing wave trains.
+  // Dampen warm highlights when the sky clouds over.
+  const swellTime = {value:0}, sunlit = {value:1};
   sea.material.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader.replace(
-      '#include <opaque_fragment>',
-      'diffuseColor.a *= 1.0 - smoothstep(12.0,27.0,length(vViewPosition));\n#include <opaque_fragment>',
+    shader.uniforms.swellTime=swellTime;
+    shader.uniforms.sunlit=sunlit;
+    shader.fragmentShader = 'uniform float swellTime, sunlit;\n' + shader.fragmentShader.replace(
+      '#include <opaque_fragment>', `
+      float range = length(vViewPosition);
+      diffuseColor.a *= 1.0 - smoothstep(12.0,27.0,range);
+      if(range < 27.){
+        vec2 current=vMapUv*vec2(1.72,-2.45)+swellTime*vec2(.017,.066);
+        vec3 crossWave=texture2D(map, current).rgb;
+        float crest=smoothstep(.235,.65,crossWave.g+diffuseColor.r);
+        float trough=smoothstep(.17,.41,crossWave.b);
+        float spark=smoothstep(.23,.83,crossWave.r+diffuseColor.r);
+        float glint=1.-smoothstep(.01,.33,abs(vViewPosition.x/range+.37+.09*(crest-.5)));
+        outgoingLight *= .84+.21*trough+.18*crest;
+        outgoingLight += sunlit*((.18+.83*glint)*spark*vec3(.9,.62,.28)+crest*vec3(.007,.046,.061));
+      }
+      #include <opaque_fragment>`,
     );
   };
   const flags = new T.MeshBasicMaterial({ map: banner(), side: T.DoubleSide });
@@ -352,31 +352,33 @@ export function world(scene, extras) {
   }
   function build(key) {
     if (!templates.has(key)) {
-      withSceneryDetail(compact, () => {
+      withSceneryDetail(compact || key.startsWith('distant_'), () => {
         const [type, id, phase, variant] = key.split('_');
         let root;
         if (key === 'bazaar') root = withDeck(segment(flags, 0, 'market'), 0);
         else if (type === 'turn') root = withDeck(passage(+id, +phase, +variant), +id, false, +variant);
         else if (type === 'open') root = withDeck(approaches.clone(), +id);
         else if (variant === 'true') {
-          const intact = build('road_' + id + '_' + phase + '_false');
+          const intact = build(type + '_' + id + '_' + phase + '_false');
           root = new T.Group();
           for (const part of intact.children)
             if (part.name !== 'Deck' && part.name !== 'Pavement') root.add(part.clone());
           withDeck(root, +id, true);
-        } else root = withDeck(passage(+id, +phase), +id);
+        } else root = withDeck(passage(+id, +phase, 0, type === 'distant'), +id);
         templates.set(key, root);
       });
     }
     return templates.get(key);
   }
   const blocks = Array.from({ length: 21 }, () => ({ cache: new Map() }));
+  const gapCenters = new Set(), liveProps = new Set();
+  const fogColours = districts.map(d => new T.Color(d.fog));
   function block(slot, sim, index, local, time) {
     const at = index * TILE,
       k = ((index % 4) + 4) % 4;
     const bend = sim.route.turns.find((t) => t.at === at)?.bend;
     const id = district(sim, at);
-    const gap = gapOnTile(sim.objects, at);
+    const gap = gapCenters.has(at + TILE / 2);
     const entry = index === 0 && id === 0;
     const key = bend
       ? turnKey(id, bend, k)
@@ -384,7 +386,7 @@ export function world(scene, extras) {
         ? 'open_' + id
         : entry
           ? 'bazaar'
-          : 'road_' + id + '_' + k + '_' + gap;
+          : (id === 5 && at - sim.distance > 32 ? 'distant_' : 'road_') + id + '_' + k + '_' + gap;
     if (key !== slot.key) {
       if (slot.mesh) scene.remove(slot.mesh);
       if (!slot.cache.has(key)) slot.cache.set(key, lightTile(build(key).clone()));
@@ -399,12 +401,13 @@ export function world(scene, extras) {
     matrix.elements[9] = -slope;
     matrix.setPosition(p.x, y - local.floor, p.z);
     slot.mesh.matrixWorldNeedsUpdate = true;
-    if (id === 1 || id === 0 || id >= 8)
+    if (id === 1 || id === 0 || id >= 7)
       for (const prop of slot.mesh.children) {
         const phase = time * 1.35 + index + prop.position.x;
         if (prop.name === 'Landmark') {
-          prop.visible = index % 12 === 2;
+          prop.visible = index % 12 === 3;
           prop.position.y = -y;
+          if(prop.visible && id===9)prop.getObjectByName('Beacon').rotation.y = -.45 + .86*Math.sin(time*1.18);
         } else if (prop.name === 'Crane') {
           prop.getObjectByName('QuaySwing').rotation.x = 0.245 * Math.sin(time * 1.67 + index * 1.21);
         } else if (prop.name === 'Trader') {
@@ -412,9 +415,17 @@ export function world(scene, extras) {
           prop.rotation.y = facing + 0.26 * Math.cos(phase);
           prop.rotation.z = 0.046 * Math.sin(phase * 2);
         } else if (prop.name === 'Sailboat') {
-          prop.position.y = -2.77 - y + 0.16 * Math.sin(phase);
+          prop.position.y = -3.27 - y + 0.115 * Math.sin(phase);
           prop.position.z = -5 + 1.06 * Math.cos(phase * 0.42);
           prop.rotation.z = 0.065 * Math.sin(phase + 0.7);
+        }
+        if (prop.name === 'Sailboat' || prop.name === 'Landmark') {
+          // Cancel only the deck's rise. Otherwise the hull is lifted and
+          // tilted by each ramp even though the sea stays level.
+          prop.matrixAutoUpdate=false;
+          prop.updateMatrix();
+          const e=prop.matrix.elements;
+          for(let i=1;i<16;i+=4)e[i]+=slope*e[i+1];
         }
       }
   }
@@ -422,7 +433,8 @@ export function world(scene, extras) {
   // only the fragments between the follow camera and the runner. Keep the
   // painted shader and share one material across all copies of a prop.
   const cameraDepth = { value: 0 },
-    heroScreen = { value: new T.Vector2() };
+    heroScreen = { value: new T.Vector2() },
+    heroMetres = { value: new T.Vector2() };
   const passageMaterials = new WeakMap();
   function passageMaterial(base) {
     if (passageMaterials.has(base)) return passageMaterials.get(base);
@@ -432,6 +444,7 @@ export function world(scene, extras) {
       base.onBeforeCompile(shader, renderer);
       shader.uniforms.runnerDepth = cameraDepth;
       shader.uniforms.runnerScreen = heroScreen;
+      shader.uniforms.heroMetres = heroMetres;
       shader.vertexShader =
         'varying vec4 vPass;\n' +
         shader.vertexShader.replace(
@@ -442,16 +455,18 @@ export function world(scene, extras) {
       `,
         );
       shader.fragmentShader =
-        'varying vec4 vPass; uniform float runnerDepth; uniform vec2 runnerScreen;\n' +
+        'varying vec4 vPass; uniform float runnerDepth; uniform vec2 runnerScreen, heroMetres;\n' +
         shader.fragmentShader.replace(
           '#include <clipping_planes_fragment>',
           `
         #include <clipping_planes_fragment>
         float behind = runnerDepth - vPass.w;
-        if (runnerDepth > 0. && behind > .25) {
-          vec2 rel = (vPass.xy/vPass.w-runnerScreen)*vec2(1.55,1.);
-          float veil = 1.-smoothstep(.23,.63,length(rel));
-          float fade = max(1.-smoothstep(1.2,2.65,vPass.w),veil*smoothstep(.25,2.5,behind)*.91);
+        if (runnerDepth > 0. && behind > .04) {
+          // Size the aperture in the runner's plane. A portrait viewport
+          // and a wide monitor should expose the same part of his body.
+          vec2 rel = (vPass.xy/vPass.w-runnerScreen)*heroMetres;
+          float veil = 1.-smoothstep(.77,1.44,length(rel*vec2(1.,.60)));
+          float fade = max(1.-smoothstep(1.2,2.65,vPass.w),veil*smoothstep(.04,1.22,behind)*.973);
           float seed = fract(52.982 * fract(dot(floor(gl_FragCoord.xy),vec2(.06711,.00584))));
           if (seed < fade) discard;
         }
@@ -465,7 +480,7 @@ export function world(scene, extras) {
   function prop(kind, wide) {
     const key = kind + (wide ? '_wide' : '');
     if (!models.has(key)) {
-      const model = kind === 'palm' ? palmPickup() : (trial(kind) ?? hazard(kind, wide));
+      const model = kind === 'palm' ? palmPickup() : (craft(kind) ?? trial(kind) ?? hazard(kind, wide));
       // Low chests and carts naturally pass below the lens. Keep their
       // painted finish completely opaque, including right under the player.
       if (action(kind) !== 'jump' && kind !== 'seal' && kind !== 'palm')
@@ -480,9 +495,8 @@ export function world(scene, extras) {
     return models.get(key);
   }
   const pool = new Map(),
-    fullCoin = coinFace(),
-    simpleCoin = withSceneryDetail(true, coinFace),
-    coins = coin(fullCoin),
+    contacts = makeContactFlashes(scene),
+    { coins, quality: coinDetail } = makeAkce(),
     screenPoint = new T.Vector3(),
     dummy = new T.Object3D();
   lightActor(coins);
@@ -584,7 +598,7 @@ export function world(scene, extras) {
   function quality(profile) {
     if (compact !== profile.compact) {
       compact = profile.compact;
-      coins.geometry = compact ? simpleCoin.geometry : fullCoin.geometry;
+      coinDetail(compact);
       // Preserve the frozen road under the pause menu until draw can replace it.
       preparedZone = -1;
     }
@@ -600,16 +614,21 @@ export function world(scene, extras) {
     const origin = sim.route.sample(sim.distance);
     sea.rotation.order = 'YXZ';
     sea.rotation.y = origin.yaw;
+    swellTime.value = t;
+    sunlit.value = !sim.weather || sim.weather === 'sunset' || sim.weather === 'noon' ? 1 : sim.weather === 'dawn' ? .6 : .04;
     water.offset.set(((origin.x / 260) * 12) % 1, ((-origin.z / 260) * 12 + t * 0.018) % 1);
     const dist = sim.distance;
     const local = sim.route.frame(dist);
     local.floor = elevation(sim, dist);
-    powers(sim, local);
-    flow(t);
+    arrival(sim, local, t, home);
+    powers(sim, local,camera);
+    wake(sim, local, t, home);
     dust(sim, local, dt, camera);
     scatter(sim, local);
     sea.position.y = -3.3 - local.floor;
     const idNow = district(sim, dist);
+    stirFlags(t);
+    breeze(sim,local,t,idNow,compact);
     if (preparedZone !== 'all' && preparedZone !== idNow) {
       releaseTiles();
       for (const job of stock(idNow, true)) job.run();
@@ -621,7 +640,7 @@ export function world(scene, extras) {
     const indoors = idNow === 4 || (idNow === 0 && dist > TILE + camera.position.z);
     scene.background = indoors && !home ? scene.fog.color : panorama;
     const mist = 1 - Math.exp(-dt * 2);
-    scene.fog.color.lerp(new T.Color(districts[idNow].fog), mist);
+    scene.fog.color.lerp(fogColours[idNow], mist);
     const visible = sight(sim.speed);
     const density = Math.min(idNow === 4 ? 0.046 : 0.026, 1.3 / Math.max(1, sim.speed));
     scene.fog.density += (density - scene.fog.density) * mist;
@@ -632,8 +651,21 @@ export function world(scene, extras) {
     cameraDepth.value = home ? 0 : -screenPoint.z;
     screenPoint.applyMatrix4(camera.projectionMatrix);
     heroScreen.value.set(screenPoint.x, screenPoint.y);
+    const projection = camera.projectionMatrix.elements;
+    const heroDistance = cameraDepth.value/(1 + sim.powers.growth*.65);
+    heroMetres.value.set(heroDistance/projection[0], heroDistance/projection[5]);
     const first = Math.floor((dist - 23) / TILE);
-    const active = Math.ceil(visible / TILE) + 4;
+    // Index the course once per frame, even after respawns and branch edits.
+    liveProps.clear();
+    gapCenters.clear();
+    for (const o of sim.objects) {
+      if (o.kind === 'coin') continue;
+      liveProps.add(o);
+      if (o.kind === 'gap') gapCenters.add(o.at);
+    }
+    // The menu painting at z=-2.5 masks the far road. Keep the foreground
+    // and the full approach on uncovered maps and during the opening cut.
+    const active = usesBackdrop(idNow, home) && dist === 0 ? 1 - first : Math.ceil(visible / TILE) + 4;
     for (let i = 0; i < blocks.length; i++) {
       const index = first + i;
       const slot = blocks[(index + blocks.length) % blocks.length];
@@ -645,29 +677,37 @@ export function world(scene, extras) {
     const remaining = (o) =>
       o.withdrawAt === undefined ? 1 : 1 - T.MathUtils.smoothstep(sim.time - o.withdrawAt, 0, 0.36);
     const gone = (o) =>
-      o.taken && !(o.slapAt > sim.time) && (o.withdrawAt === undefined || !remaining(o));
+      o.taken && !(o.slapAt > sim.time) && !(o.cannonAt !== undefined && !o.cannonHit) && (o.withdrawAt === undefined || !remaining(o));
     for (let [o, m] of pool)
-      if (gone(o) || !sim.objects.includes(o) || o.at < dist - 24) {
+      if (gone(o) || !liveProps.has(o) || o.at < dist - 24) {
         scene.remove(m);
         if (o.kind === 'vendor') returnVendor(m);
         else returnEnemy(m);
         pool.delete(o);
       }
+    contacts.reset();
     let id = 0;
-    for (const o of sim.objects) {
+    // Keep the character portrait clear until the opening cut to the run.
+    if (home) for (const model of pool.values()) model.visible = false;
+    if (!home) for (const o of sim.objects) {
       const dz = dist - o.at;
       if (dz > 24 || dz < -visible || gone(o)) continue;
       const { x, z, yaw } = local(o.at, laneAt(o, dist) * LANE);
       const base = elevation(sim, o.at) - local.floor + (extras?.offset(sim, o) ?? 0);
       if (o.kind === 'coin') {
-        if (home > 0.01 && z > -5) continue;
         const magnet = sim.powers.magnet ? clamp(1 + (dz + 1.25) / Math.max(5, sim.speed * 0.55)) : 0;
         dummy.position.set(
           x + (sim.x - x) * magnet,
-          base + o.height + 0.065 * Math.cos(t * 3 + o.at) + magnet * (sim.y + 1.25 - o.height),
+          base + o.height + 0.065 * Math.cos(t * 3 + o.at) + magnet * (sim.y + 1.25 - o.height) + .86 * Math.sin(magnet * Math.PI),
           z * (1 - magnet),
         );
-        dummy.scale.setScalar(remaining(o));
+        // Keep a missed coin from blocking the portrait as it approaches
+        // the near plane. Coins alongside the runner stay full size.
+        const behindPlayer = Math.abs(sim.x-x) < .67;
+        const past = T.MathUtils.smoothstep(dz, behindPlayer ? .13 : .62, behindPlayer ? 1.7 : 4.6);
+        const size = remaining(o)*(1-past);
+        if (size<=0) continue;
+        dummy.scale.setScalar(size);
         dummy.rotation.set(0.08, 2.55 * t + 0.21 * o.at, 0.07);
         dummy.updateMatrix();
         coins.setMatrixAt(id++, dummy.matrix);
@@ -677,6 +717,7 @@ export function world(scene, extras) {
           let actor;
           if (enemy) actor = takeEnemy(o, idNow);
           else if (o.kind === 'vendor') actor = takeVendor();
+          else if (o.kind === 'insignia') actor = insignia(idNow, o.slot).clone();
           else actor = prop(o.skin ?? o.kind, o.wide).clone();
           lightActor(actor);
           actor.name = 'Obstacle_' + o.kind;
@@ -693,25 +734,43 @@ export function world(scene, extras) {
         model.rotation.y = yaw;
         model.position.set(x, base, z);
         const swingTime = home > 0 ? t : sim.time;
-        if (o.kind === 'palm') {
+        if (o.kind === 'insignia') {
+          model.position.y = base + o.height + 0.09 * Math.sin(t * 3.1);
+          model.rotation.y += 0.42 * Math.sin(t * 2.2);
+          model.rotation.z = 0.1 * Math.sin(t * 2.6);
+        } else if (o.kind === 'palm') {
           model.position.y = base + o.height + 0.08 * Math.sin(t * 3.6 + o.at);
           model.quaternion.copy(camera.quaternion);
           model.rotateZ(0.065 * Math.sin(t * 2.6));
         } else if (enemy) poseEnemy(model, o, swingTime, dist);
         else if (o.kind === 'vendor') poseVendor(model, o, swingTime, dist);
+        else if (landmarks.includes(o.kind)) animateCraft(model, o, swingTime, dist);
         else {
           animateHazard(model, o, swingTime, dist, base);
           animateTrial(model, o, swingTime, dist);
         }
         model.visible = true;
         if (o.withdrawAt !== undefined) model.position.y -= 5.5 * (1 - remaining(o));
-        if (o.launched !== undefined && sim.time >= o.launched) {
+        if (o.launched !== undefined && sim.time >= o.launched && (o.cannonAt === undefined || o.cannonHit)) {
           const a = sim.time - o.launched;
-          model.position.x += o.dir * a * 11;
-          model.position.z -= a * 5;
-          model.position.y += a * (10 - 12 * a);
-          model.rotation.z = -o.dir * a * 8;
-          model.rotation.y += a * 14;
+          if (o.slapAt !== undefined) {
+            contacts.at(x, base + 1.3, z, a, o.dir);
+            // The wave throws the centre lane up and back, the flanks out.
+            // Rotate around the waist instead of swinging from the feet.
+            const side = o.dir * a * (o.lane ? 12 : 6);
+            const back = a * (o.lane ? 9 : 13);
+            model.position.x += side * Math.cos(yaw) - back * Math.sin(yaw);
+            model.position.z -= side * Math.sin(yaw) + back * Math.cos(yaw);
+            model.position.y += 1.1 + a * ((o.lane ? 14 : 17) - 15 * a);
+            model.rotation.set(-a * 9, yaw + o.dir * a * 6, -o.dir * a * 5);
+            model.translateY(-1.1);
+          } else {
+            model.position.x += o.dir * a * 11;
+            model.position.z -= a * 5;
+            model.position.y += a * (10 - 12 * a);
+            model.rotation.z = -o.dir * a * 8;
+            model.rotation.y += a * 14;
+          }
           model.visible = a < 1.15;
           model.children[1].visible = false;
         }
@@ -740,10 +799,13 @@ export function world(scene, extras) {
           for (let k = 0; k < (id === 7 ? 4 : 1); k++) build(turnKey(id, bend, k));
         }
         for (let k = 0; k < 4; k++) {
-          for (const gap of [false, true]) build('road_' + id + '_' + k + '_' + gap);
+          for (const gap of [false, true]) {
+            build('road_' + id + '_' + k + '_' + gap);
+            if (id === 5) build('distant_5_' + k + '_' + gap);
+          }
         }
         build('open_' + id);
-        for (const kind of [d.low, d.high, d.solid]) prop(kind, false);
+        for (const kind of [d.low, d.high, d.solid, landmarks[id]]) prop(kind, false);
         for (const kind of specials[id] ?? [])
           prop(
             kind,
@@ -781,6 +843,7 @@ export function world(scene, extras) {
     if (preparedZone === 'all') stage.add(...enemies);
     else stage.add(enemies[preparedZone]);
     stage.add(vendorTemplate());
+    for (let k = 0; k < 3; k++) stage.add(insignia(preparedZone === 'all' ? 0 : preparedZone, k));
     scene.add(stage);
     const saved = [];
     scene.traverse((o) => {
@@ -801,14 +864,14 @@ export function world(scene, extras) {
     } finally {
       renderer.setScissor(clip);
       renderer.setScissorTest(clipped);
+      for (const [o, visible, culled, count] of saved) {
+        o.visible = visible;
+        o.frustumCulled = culled;
+        if (o.isInstancedMesh) o.count = count;
+      }
+      stage.clear();
+      scene.remove(stage);
     }
-    for (const [o, visible, culled, count] of saved) {
-      o.visible = visible;
-      o.frustumCulled = culled;
-      if (o.isInstancedMesh) o.count = count;
-    }
-    stage.clear();
-    scene.remove(stage);
   }
   return { draw, burst, shatter, stock, warm, quality };
 }

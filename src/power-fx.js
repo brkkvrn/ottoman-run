@@ -1,7 +1,11 @@
+import { boons } from './boons.js';
+import { cannonFlight } from './bombard.js';
+import { makeVolley } from './volley.js';
 import { T, group, box, cyl, ball, line, ring, bake, mesh, glow } from './shapes.js';
 import { brass, oak, ruby, lapis, lime, mosaic } from './ornament.js';
 import { clamp, LANE } from './runner.js';
 import { elevation } from './journey.js';
+import { SLAP, sight, slapDistance } from './powers.js';
 const coat = 0x9a4220,
   mane = 0x381d29;
 export function mount(scene) {
@@ -73,19 +77,8 @@ export function mount(scene) {
   };
 }
 export function powerFX(scene) {
-  const projectiles = Array.from({ length: 24 }, () => {
-    const g = group(scene),
-      shaft = group(g);
-    cyl(shaft, brass, 0, 0.5, 0, 0.024, 0.03, 1, 6);
-    cyl(shaft, lime, 0, 0, 0, 0.092, 0, 0.32, 5);
-    box(shaft, ruby, 0, 1, 0, 0.16, 0.26, 0.036);
-    bake(shaft);
-    return g;
-  });
-  const shot = group(scene);
-  ball(shot, 0x231629, 0, 0, 0, 0.55);
-  bake(shot);
-  glow(shot, 0xff8533, 0, 0, 0.6, 2.45);
+  const rain = makeVolley(scene);
+  const shell = cannonFlight(scene);
   const hand = group(scene);
   // Raised Ottoman palm seal. Bevelled edges, four fingers, opposed thumb
   // and a tiled rosette, with a gilt cuff across the heel of the hand.
@@ -128,53 +121,31 @@ export function powerFX(scene) {
   for (let i = 1; i < 4; i++)
     ring(hand, i === 1 ? 0xffde73 : 0xff8523, 0, 0, -0.4 * i, 1.09 + i * 0.35, 0.04);
   bake(hand);
-  const aura = group(scene);
-  for (let j = 0; j < 3; j++)
-    ring(aura, brass, 0, 0.17 + j * 0.19, 0, 1.15 + j * 0.18, 0.023).rotation.x = Math.PI / 2;
-  bake(aura);
-  return (sim, local) => {
+  const adorn = boons(scene);
+  return (sim, local, camera) => {
     const powers = sim.powers;
-    shot.visible = hand.visible = false;
-    aura.visible = !!(powers.magnet || powers.timers.giant || powers.timers.march || powers.lives);
-    aura.position.set(sim.x, sim.y, 0);
-    aura.rotation.z = 0.13 * Math.sin(sim.time * 6);
-    let used = 0;
+    shell(sim, local);
+    hand.visible = false;
+    adorn(sim);
+    rain(sim, local, camera);
     for (const f of powers.effects) {
       const a = (sim.time - f.time) / 0.75;
-      if (f.id === 'arrows') {
-        for (const o of f.targets)
-          for (let j = -1; j <= 1; j++) {
-            if (used >= projectiles.length) break;
-            const m = projectiles[used++],
-              p = local(o.at, o.lane * LANE);
-            m.position.set(p.x + j * 0.39, 1.3 + 7 * (1 - 3 * a) + j * 0.4, p.z + 2 - 6 * a);
-            m.rotation.x = 0.42;
-          }
-      } else {
-        const slap = f.id === 'slap';
-        const m = slap ? hand : shot;
-        const travel = slap ? clamp(a / 0.75) : a;
-        const start = slap ? 1.35 : 1;
-        const at = sim.distance + start + f.range * travel;
-        const p = local(
-          at,
-          slap ? (f.lane * LANE + 1.21) * (1 - T.MathUtils.smoothstep(travel, 0, 0.33)) : f.lane * LANE,
-        );
+      if (f.id === 'slap') {
+        const m = hand;
+        const age = sim.time - f.time;
+        const travel = clamp(age / SLAP.travel);
+        const at = f.at + slapDistance(age, f.speed);
+        if (at - sim.distance > sight(sim.speed)) continue;
+        const p = local(at, (f.lane * LANE + 1.21) * (1 - T.MathUtils.smoothstep(travel, 0, 0.33)));
         m.visible = true;
         m.position.set(
           p.x,
-          1.35 +
-            elevation(sim, at) -
-            local.floor +
-            (slap ? (sim.branchHeight + sim.y) * (1 - travel) : 0),
+          1.35 + elevation(sim, at) - local.floor + (sim.branchHeight + sim.y) * (1 - travel),
           p.z,
         );
-        m.rotation.set(0, p.yaw, slap ? 0.82 * T.MathUtils.smoothstep(travel, 0, 0.51) - 0.53 : 0);
-        m.scale.setScalar(
-          (slap ? 0.42 + .92 * T.MathUtils.smoothstep(a, 0, 0.21) : 1) * clamp((1 - a) * 5),
-        );
+        m.rotation.set(0, p.yaw, 0.82 * T.MathUtils.smoothstep(travel, 0, 0.51) - 0.53);
+        m.scale.setScalar((0.42 + 0.92 * T.MathUtils.smoothstep(a, 0, 0.21)) * clamp((1 - a) * 5));
       }
     }
-    for (let i = 0; i < projectiles.length; i++) projectiles[i].visible = i < used;
   };
 }

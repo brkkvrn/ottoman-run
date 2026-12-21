@@ -90,7 +90,11 @@ try {
   await page.keyboard.press('g');
   assert.equal(await page.locator('#cards button').count(), 3);
   assert.match(await page.locator('#rage span').textContent(), /5\/5/);
-  await page.keyboard.press('Digit1');
+  // This test immediately taps the bar again. Pick a non-cinematic card.
+  const instant = await page.locator('#cards button').evaluateAll((buttons) =>
+    buttons.findIndex(b => !['arrows', 'cannon'].includes(b.dataset.id)));
+  assert(instant >= 0);
+  await page.keyboard.press('Digit' + (instant + 1));
   await advance();
   assert(await page.locator('#draft').isHidden());
   const bar = await page.locator('#rage').boundingBox();

@@ -1,3 +1,4 @@
+import { fezTassel } from './fez-tassel.js';
 import { loadModel } from './load-model.js';
 import data from '../model/PalaRiza.glb';
 import { T, shadow, group, mesh } from './shapes.js';
@@ -48,6 +49,7 @@ export async function makeHero(scene) {
   const asset = await loadModel(data);
   const root = asset.scene;
   const slap = rightSlap(root);
+  const swingFez = fezTassel(root);
   const fx = trails(scene);
   scene.add(root);
   root.rotation.order = 'YXZ';
@@ -100,7 +102,9 @@ export async function makeHero(scene) {
     const intent = (sim.lane * LANE - sim.x) * 0.028 + (sim.vx || 0) * 0.009;
     lean = mix(lean, clamp(intent, -0.139, 0.139), 1 - Math.exp(-dt * 17));
     root.position.set(mix(sim.x, menuX, front), sim.y + sim.branchHeight, behind);
-    root.scale.setScalar(sim.powers.timers.giant ? 1.54 : 1);
+    const growth = sim.powers.growth;
+    root.scale.setScalar(1 + 0.54 * growth);
+    pose.guards?.(growth, sim.time);
     const bank = sim.bank || 0;
     const incline = Math.atan(
       (elevation(sim, sim.distance + 0.7) - elevation(sim, sim.distance - 0.7)) / 1.4,
@@ -128,10 +132,12 @@ export async function makeHero(scene) {
     // Bedesten plays a slower, repeatable preview using the real hand rig.
     const preview = front && pose.showSlap ? (t - pose.showSlap.start) * 0.61 : undefined;
     slap(sim, angle, preview);
+    swingFez(sim, dt, t, front, phase);
     const overHole = sim.objects.some(
       (o) => o.kind === 'gap' && Math.abs(o.at - (sim.distance - behind)) < GAP_HALF,
     );
     for (const m of [shade, contact]) {
+      m.scale.setScalar(1 + 0.54 * growth);
       m.position.x = root.position.x;
       m.position.y =
         0.028 + sim.branchHeight + (sim.branchHeight > 0 ? 0.032 : 0) - behind * Math.tan(incline);

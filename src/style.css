@@ -368,9 +368,19 @@ h1 span + span:before {
   letter-spacing: 0.32em;
   justify-content: center;
   gap: 0.95em;
-  color: #ffe3a3;
-  text-shadow: 0 2px 5px #280a1e;
+  position: relative;
+  isolation: isolate;
   white-space: nowrap;
+  color: #ffe7aa;
+  text-shadow: 0 1px 1px #280a1e, 0 2px 5px #280a1e;
+}
+.name::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: -.12em 0 -.15em;
+  background: linear-gradient(90deg, transparent, #3d1026dc 24% 76%, transparent);
+  mask-image: linear-gradient(transparent, black 18% 82%, transparent);
 }
 .name i {
   width: 3.5em;

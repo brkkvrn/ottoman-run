@@ -15,7 +15,7 @@ const packModels = {
   },
 };
 const src = (p) => read(p, 'utf8');
-const css = ['style', 'palace', 'bedesten', 'career', 'hud', 'honours']
+const css = ['style', 'palace', 'bedesten', 'career', 'hud', 'honours','atlas']
   .map((name) => src('src/' + name + '.css'))
   .join('\n')
   .replace(
@@ -36,7 +36,13 @@ function soundtrack() {
     tracks.map(([id]) => '<audio id="' + id + '" loop preload="auto"></audio>').join('') +
     `<script>(function(){
       const attach=(id,encoded)=>{
-        const bytes=Uint8Array.fromBase64?Uint8Array.fromBase64(encoded):Uint8Array.from(atob(encoded),c=>c.charCodeAt(0));
+        let bytes;
+        if(Uint8Array.fromBase64)bytes=Uint8Array.fromBase64(encoded);
+        else {
+          const raw=atob(encoded);
+          bytes=new Uint8Array(raw.length);
+          for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);
+        }
         document.getElementById(id).src=URL.createObjectURL(new Blob([bytes],{type:"audio/mpeg"}));
       };
       ${tracks.map(([id, file]) => 'attach("' + id + '","' + read('audio/' + file + '.mp3').toString('base64') + '");').join('\n')}

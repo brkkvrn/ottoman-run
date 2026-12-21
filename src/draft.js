@@ -29,8 +29,8 @@ const labels = {
   arrows: [
     'Ok Yağmuru',
     'Arrow Storm',
-    (n) => 'Görünen düşmanları indir.' + (n > 1 ? ' Her biri +' + (n - 1) * 25 + ' şan.' : ''),
-    (n) => 'Defeat all visible foes.' + (n > 1 ? ' +' + (n - 1) * 25 + ' glory each.' : ''),
+    (n) => '6 salvoyla tüm düşmanları vur.' + (n > 1 ? ' Her biri +' + (n - 1) * 25 + ' şan.' : ''),
+    (n) => 'Strike all foes in 6 volleys.' + (n > 1 ? ' +' + (n - 1) * 25 + ' glory each.' : ''),
   ],
   armor: [
     'Yeniçeri Zırhı',
@@ -77,6 +77,10 @@ export function draftUI(sim, activate, onOpen = () => {}) {
     el('draftHelp').textContent = en
       ? 'Press 1, 2 or 3 or tap a card. Bonuses last for the run.'
       : '1, 2, 3 tuşlarıyla veya dokunarak seç. Ek güçler sefer boyunca kalır.';
+    if (document.body.classList.contains('using-pad'))
+      el('draftHelp').textContent = en
+        ? '← →  Choose    ·    A  Confirm'
+        : '← →  Kart seç    ·    A  Onayla';
     el('cards').replaceChildren(
       ...offer.map(({ id, perk }, i) => {
         const n = cardArt.indexOf(id),
@@ -108,6 +112,7 @@ export function draftUI(sim, activate, onOpen = () => {}) {
       if (offer && offer !== last) onOpen();
       if (offer) render(offer);
       panel.hidden = !offer;
+      if (offer && document.body.classList.contains('using-pad')) el('cards').firstElementChild?.focus();
       el('spin').inert = el('slap').inert = !!offer;
       bar.inert = !!offer;
       if (offer !== last) age = 0;
@@ -122,8 +127,12 @@ export function draftUI(sim, activate, onOpen = () => {}) {
     const active = Object.entries(p.timers)
       .map(([id, seconds]) => labels[id][en] + ' ' + Math.ceil(seconds) + (en ? 's' : ' sn'))
       .join(' · ');
-    if (powers.textContent !== active) powers.textContent = active;
-    if (!offer) return p.rate;
+    const rain = p.effects.find((f) => f.id === 'arrows');
+    const statusText = rain
+      ? [labels.arrows[en] + (rain.hits ? '  ×' + rain.hits : ''), active].filter(Boolean).join(' · ')
+      : active;
+    if (powers.textContent !== statusText) powers.textContent = statusText;
+    if (!offer) return p.playbackRate(sim.time);
     age += dt;
     return Math.max(0, 1 - age / 0.42) ** 3 * 0.28;
   }

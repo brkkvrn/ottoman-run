@@ -72,6 +72,7 @@ export function slideDust(scene) {
       index = (index + 1) % max;
       const fraction = (i + rnd()) / count;
       p.grit = rnd() < 0.38;
+      p.wet = district(sim,sim.distance) === 4;
       p.age = 0;
       p.life = 0.24 + rnd() * 0.22;
       p.at = sim.distance - 0.09 - (1 - fraction) * Math.min(0.1, dt) * sim.speed;
@@ -89,7 +90,7 @@ export function slideDust(scene) {
       const a = p.age,
         progress = a / p.life;
       p.age += dt;
-      const h = 0.07 + p.vy * a - (p.grit ? 8 * a * a : 0);
+      const h = (p.wet ? .37 : .07) + p.vy * a - (p.grit ? 8 * a * a : 0);
       if (h < 0) continue;
       const point = local(p.at, p.x + p.vx * a);
       if (point.z > cam.position.z - 1) continue;

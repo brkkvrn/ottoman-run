@@ -78,6 +78,7 @@ export function honours(test) {
       </div>`;
   }
   return {
+    best,
     save,
     draw,
     badge(id) {

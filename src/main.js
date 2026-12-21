@@ -1,3 +1,9 @@
+import { titanGuards } from './boons.js';
+import { bombardScene } from './bombard.js';
+import { gamepad } from './gamepad.js';
+import { itinerary, calendar, daybook } from './itinerary.js';
+import { createAtlas } from './atlas.js';
+import { journal } from './insignia.js';
 import { graphicsProfile, resolutionControl } from './graphics.js';
 import { T } from './shapes.js';
 import { Runner, LANE, STEP, clamp, mix, RECOVER } from './runner.js';
@@ -5,7 +11,8 @@ import { createOptions, preferences } from './options.js';
 import { honours } from './honours.js';
 import { lightActor } from './sunlight.js';
 import { makeChargeShot } from './charge-shot.js';
-import { SLAP } from './powers.js';
+import { HIT_STOP, makeSlapImpact } from './slap-impact.js';
+import { BOMBARD, SLAP, sight } from './powers.js';
 import { expedition } from './expedition.js';
 import { expeditionArt } from './expedition-art.js';
 import { poseMoves } from './move-art.js';
@@ -23,7 +30,9 @@ import {
   districts,
   action,
   breakable,
-  pickup,
+  contactAt,
+  guideSeconds,
+  nextHazard,
   elevation,
   unlockMetres,
   FINISH,
@@ -56,6 +65,9 @@ audio.musicEnabled = preferences.musicEnabled;
 audio.setLevels(preferences);
 let pose,
   chargeShot,
+  gunShot,
+  slapImpact,
+  hitStop = 0,
   palace,
   personality,
   onCampaign = false,
@@ -81,6 +93,9 @@ $('record').textContent = fmt(record);
 // Temporary playtest switch. Use ?test=0 to exercise normal progression.
 const TEST_MODE = new URLSearchParams(location.search).get('test') !== '0';
 const report = honours(TEST_MODE);
+const book = journal(TEST_MODE);
+const daily = daybook(TEST_MODE);
+let course = null;
 // Districts open one after another: Kapalıçarşı first, the next one after
 // reaching its distance requirement in the newest open district.
 let opened = 1,
@@ -121,6 +136,12 @@ const simulation = new Runner((type, obj) => {
       env.burst(simulation.x, simulation.branchHeight + 1.1, -1, 24, 0xffc24b);
     return;
   }
+  if (type === 'insignia') {
+    book.record(simulation, false);
+    audio.play('insignia');
+    env.burst(obj.lane * LANE, 1.3, 0, 24, 0xffc34f);
+    return;
+  }
   if (type === 'palm') {
     audio.play('seal');
     env.burst(simulation.x, simulation.branchHeight + 1.25, 0, 19, 0xffd067);
@@ -129,6 +150,7 @@ const simulation = new Runner((type, obj) => {
   if (type === 'slapCharge') {
     spinInputs.clear();
     simulation.holdSpin(false);
+    simulation.spinQueued = false;
     touch = lastTap = null;
     audio.stopWind();
     // Exclude the part of the previous frame before the voice began.
@@ -138,20 +160,44 @@ const simulation = new Runner((type, obj) => {
     acc = 0;
     return;
   }
+  if (type === 'cannonLaunch') {
+    document.body.classList.remove('firing-gun');
+    resumeHeldSpin();
+    return;
+  }
+  if (type === 'cannonFire' || type === 'shellHit') return audio.play(type);
+  if (type === 'arrowFlight' || type === 'arrowLand') return audio.play(type);
+  if (type === 'strike' && obj.arrowAt !== undefined) return;
   if (type === 'power') {
     if (audio.calls.has('card_' + obj)) audio.shout('card_' + obj);
-    if (obj === 'march') audio.flourish();
+    if (obj === 'cannon') {
+      audio.stopWind();
+      audio.play('cannonFuse');
+      document.body.classList.add('firing-gun');
+      acc = 0;
+      return;
+    }
+    if (obj === 'march') {
+      if (audio.scape) audio.accent(audio.scape.mehter, .79);
+    }
     else if (obj === 'slap') {
       audio.play('slapImpact');
       // A practice fill grants one strike, never a shop entitlement or extra road pickups.
       if (TEST_MODE) simulation.powers.hasSlap = palace.shop.hasSlap();
       document.body.classList.remove('charging-palm');
-      chargeShot?.impact();
-    } else audio.play(obj === 'cannon' ? 'blast' : 'seal');
+      document.body.classList.add('slap-contact');
+      hitStop = HIT_STOP;
+    } else if (obj !== 'arrows') audio.play(obj);
     env.burst(simulation.x, 1.1, 0, 26, 0xffd158);
     return;
   }
-  if (obj?.slapAt === undefined && (!obj?.powered || simulation.time !== lastVolley))
+  if (type === 'save' && simulation.powers.armorHit === simulation.time) audio.play('deflect');
+  else if (type === 'coin' && simulation.powers.timers.purse) {
+    if (simulation.time - (simulation.powers.lastChime ?? -1) > .09) {
+      simulation.powers.lastChime = simulation.time;
+      audio.play('drawCoin');
+    }
+  } else if (obj?.cannonAt === undefined && obj?.slapAt === undefined && (!obj?.powered || simulation.time !== lastVolley))
     audio.play(type, obj?.kind);
   if (obj?.powered) lastVolley = simulation.time;
   if (type === 'spin') {
@@ -169,7 +215,9 @@ const simulation = new Runner((type, obj) => {
     audio.shout('kill');
   }
   if (type === 'smash' || type === 'strike') {
-    if (obj.slapAt > simulation.time) obj.pendingImpact = true;
+    if (obj.cannonAt !== undefined) {
+      if (type === 'smash') env.shatter(obj, simulation);
+    } else if (obj.slapAt > simulation.time) obj.pendingImpact = true;
     else showImpact(obj, type === 'strike');
   }
   if (type === 'seal' || type === 'save')
@@ -205,6 +253,8 @@ function saveBest() {
 }
 function finishCampaign() {
   if (!onCampaign) return;
+  book.record(simulation);
+  daily.save(course, simulation.score);
   palace.career.finish(simulation);
   onCampaign = false;
   palace.refresh();
@@ -217,6 +267,7 @@ const draft = draftUI(
     resumeHeldSpin();
   },
   () => {
+    audio.stopAccents();
     // The selection freezes simulation time, so spinEnd won't arrive until play resumes.
     audio.stopWind();
     audio.ambience(simulation.startDistrict, false);
@@ -226,7 +277,7 @@ const draft = draftUI(
 function fillRage() {
   if (!TEST_MODE || mode !== 'play' || simulation.powers.choices || simulation.powers.charge) return;
   touch = lastTap = null;
-  simulation.powers.rage = 5;
+  simulation.powers.rage = Math.max(5, simulation.powers.rage);
   draft.frame(0, true);
 }
 function fillPalms() {
@@ -254,8 +305,42 @@ if (TEST_MODE) {
 }
 // The composited canvas stays intact while a menu covers a frozen scene.
 let frozenFrame = false;
+let lostGraphics = false,
+  restoreTimer;
+const lostPanel = $('displayLost');
+const reloadButton = lostPanel.querySelector('button');
+reloadButton.onclick = () => location.reload();
+stage.addEventListener('webglcontextlost', (event) => {
+  event.preventDefault();
+  lostGraphics = true;
+  if (loaded) {
+    if (mode === 'play') pause();
+    else if (mode === 'intro') menu();
+  }
+  const tr = lang === 'tr';
+  lostPanel.querySelector('strong').textContent = tr ? 'Görüntü geri yükleniyor' : 'Restoring graphics';
+  lostPanel.querySelector('span').textContent =
+    mode === 'pause'
+      ? tr
+        ? 'Seferin duraklatıldı.'
+        : 'Your run is paused.'
+      : tr
+        ? 'Lütfen bekle.'
+        : 'Please wait.';
+  reloadButton.textContent = tr ? 'Oyunu yeniden yükle' : 'Reload game';
+  lostPanel.hidden = false;
+  clearTimeout(restoreTimer);
+  restoreTimer = setTimeout(() => {
+    reloadButton.hidden = false;
+  }, 8000);
+});
 stage.addEventListener('webglcontextrestored', () => {
-  frozenFrame = false;
+  clearTimeout(restoreTimer);
+  reloadButton.hidden = lostPanel.hidden = true;
+  lostGraphics = false;
+  old = performance.now();
+  acc = 0;
+  resize();
 });
 const resolution = resolutionControl(renderer);
 function resize() {
@@ -282,7 +367,7 @@ function guideText(o, lane) {
   if (o.kind === 'gap') return t('guideGap');
   if (o.kind === 'hoist') return t('guideHoist');
   if (o.kind === 'surge') return t('guideWater');
-  const key = matchMedia('(pointer:coarse)').matches ? '↻' : 'F';
+  const key = padActive ? 'X' : matchMedia('(pointer:coarse)').matches ? '↻' : 'F';
   if (breakable(o.kind)) return key + '  ·  ' + t('guideCrate');
   if (o.kind === 'sentinel') return key + '  ·  ' + t('guideGuard');
   return {
@@ -298,7 +383,7 @@ function updateHud() {
   const set = (id, value) => {
     if ($(id).textContent !== value) $(id).textContent = value;
   };
-  set('region', placeName(zone));
+  set('region', (course?.day ? '✦ ' : '') + placeName(zone));
   set('metres', fmt(simulation.metres) + ' / ' + fmt(FINISH) + ' m');
   $('location').style.setProperty('--metres', clamp(simulation.metres / FINISH));
   const power = simulation.powers;
@@ -343,29 +428,29 @@ function updateHud() {
       stage.kind === 'awning' &&
       simulation.y > 1 &&
       simulation.distance < stage.at + stage.span);
-  const hazard =
-    !traversing &&
-    simulation.objects.find(
-      (o) =>
-        !pickup(o) &&
-        !o.taken &&
-        o.launched === undefined &&
-        o.at > d + 0.3 &&
-        o.at - d < simulation.speed * 1.32 &&
-        (o.wide || o.lane === simulation.lane),
-    );
+  const hazard = !traversing && !power.timers.giant && preferences.guides && nextHazard(simulation);
+  atlas.cue(simulation);
   const message = (simulation.branchHint || simulation.moveHint)?.[lang];
-  $('guide').hidden = !message && (!hazard || !preferences.guides);
+  const guide = $('guide'),
+    showGuide = !!(message || hazard);
+  if (guide.hidden === showGuide) guide.hidden = !showGuide;
   $('guide').classList.toggle('special', !!message);
-  if (message || hazard) set('guide', message || guideText(hazard, simulation.lane));
+  if (showGuide) set('guideLabel', message || guideText(hazard, simulation.lane));
+  if (hazard && !message) {
+    const remaining = contactAt(hazard, simulation.time) - d;
+    const ratio = clamp((remaining / simulation.speed - 0.1) / (guideSeconds - 0.1));
+    $('guideTime').style.transform = 'scaleX(' + ratio.toFixed(3) + ')';
+    guide.classList.toggle('urgent', remaining / simulation.speed < 0.51);
+  }
   const bend = simulation.turn,
     hint = $('turn');
-  hint.hidden = !bend || simulation.distance >= bend.at;
+  const hideBend = !bend || d >= bend.at;
+  if (hint.hidden !== hideBend) hint.hidden = hideBend;
   if (!hint.hidden) {
     const label = bend.dir > 0 ? t('turnRight') : t('turnLeft');
     const span = hint.querySelector('span');
     if (span.textContent !== label) span.textContent = label;
-    hint.dataset.dir = bend.dir;
+    if (hint.dataset.dir !== String(bend.dir)) hint.dataset.dir = bend.dir;
     hint.classList.toggle('ready', bend.accepted);
     const ratio = clamp((bend.at - simulation.distance) / Math.max(12, simulation.speed * 1.35));
     hint.querySelector('i').style.transform = 'scaleX(' + ratio + ')';
@@ -382,21 +467,64 @@ function resumeHeldSpin() {
     mode === 'play' &&
     simulation.spin &&
     simulation.spinHeld &&
+    !simulation.powers.firing &&
     !audio.wind &&
     !simulation.powers.choices
   )
     audio.play('spin');
 }
 function spinInput(id, held) {
-  if (simulation.powers.charge) return;
+  if (simulation.powers.charge || (held && simulation.powers.firing)) return;
   if (held) spinInputs.add(id);
   else spinInputs.delete(id);
   if (!spinInputs.size) shoutedDuringHold = false;
   simulation.holdSpin(spinInputs.size > 0);
   if (held) resumeHeldSpin();
 }
+function victory() {
+  report.draw(simulation);
+  const medals = atlas.medals(simulation);
+  const banner = document.createElement('div');
+  banner.className = 'hon-medals';
+  const tr = lang === 'tr';
+  const dailyBest = course?.day ? daily.best(course) : 0;
+  const complete = simulation.badges === 7;
+  banner.textContent = course?.day
+    ? (tr ? 'Günün rekoru ' : 'Daily best ') + fmt(dailyBest)
+    : complete
+      ? tr
+        ? 'Takım tamamlandı'
+        : 'Set complete'
+      : tr
+        ? 'Sefer nişanları'
+        : 'Run medals';
+  banner.append(medals);
+  $('victory').querySelector('.hon-award').append(banner);
+}
+function showSummary() {
+  const s = simulation;
+  const tr = lang === 'tr';
+  const summary = $('runSummary');
+  const dailyBest = course?.day ? daily.best(course) : 0;
+  const trackLabel = course?.day ? (tr ? 'Günün parkuru' : 'Daily course') : placeName(s.startDistrict);
+  const best = course?.day
+    ? dailyBest
+    : Math.max(report.best(s.startDistrict), book.pages[s.startDistrict].score);
+  summary.hidden = s.completed;
+  if (!summary.hidden) {
+    summary.textContent = trackLabel + '   ·   ' + (tr ? 'Rekor ' : 'Best ') + fmt(best);
+    summary.append(atlas.medals(s));
+  }
+  $('replay').hidden = mode !== 'end' || !course;
+  $('replay').querySelector('span').textContent = tr ? 'Aynı parkur' : 'Same course';
+  $('replay').title = (tr ? 'Aynı parkuru tekrarla' : 'Replay this course') + ' (R)';
+}
 function state(next) {
   frozenFrame = false;
+  if (hitStop && next !== 'play' && next !== 'pause') {
+    hitStop = 0;
+    document.body.classList.remove('slap-contact');
+  }
   const charge = simulation.powers.charge;
   if (charge && next === 'pause' && audio.voices.has('slapCharge')) audio.stopShouts();
   if (charge && mode === 'pause' && next === 'play') {
@@ -408,6 +536,7 @@ function state(next) {
     spinInputs.clear();
     shoutedDuringHold = false;
     simulation.holdSpin(false);
+    simulation.spinQueued = false;
     audio.stopWind();
     audio.leaveScene();
   }
@@ -421,8 +550,9 @@ function state(next) {
   $('result').hidden = !modal;
   $('result').classList.toggle('won', next === 'end' && simulation.completed);
   $('victory').hidden = next !== 'end' || !simulation.completed;
-  if (!$('victory').hidden) report.draw(simulation);
+  if (!$('victory').hidden) victory();
   if (modal) {
+    showSummary();
     $('title').textContent = paused ? t('paused') : t(simulation.completed ? 'finished' : 'ended');
     $('tip').hidden = paused || simulation.completed;
     $('finalScore').textContent = fmt(simulation.score);
@@ -440,15 +570,26 @@ function state(next) {
 function canContinue() {
   return simulation.completed && !locked(simulation.startDistrict + 1);
 }
-function start(skipIntro = false) {
-  if (!loaded || palace.panel || mode === 'intro' || mode === 'play' || mode === 'fall') return;
+function start(skipIntro = false, fixed = null) {
+  if (
+    lostGraphics ||
+    !loaded ||
+    atlas.open ||
+    options.open ||
+    palace.panel ||
+    mode === 'intro' ||
+    mode === 'play' ||
+    mode === 'fall'
+  )
+    return;
   if (locked(simulation.startDistrict)) return;
   if (!TEST_MODE && mode === 'menu') remember(simulation.startDistrict);
   audio.wake();
   if (mode !== 'pause') {
     audio.leaveScene();
-    const onward = canContinue();
-    simulation.reset(Date.now(), simulation.startDistrict + Number(onward));
+    const onward = !fixed && canContinue();
+    course = fixed ?? itinerary(simulation.startDistrict + Number(onward), preferences.limited);
+    simulation.reset(course.seed, course.zone, course.limited);
     if (onward) {
       showPlace(simulation.startDistrict);
       if (!TEST_MODE) remember(simulation.startDistrict);
@@ -480,10 +621,11 @@ function start(skipIntro = false) {
   updateHud();
 }
 function menu() {
-  document.body.classList.remove('charging-palm');
+  document.body.classList.remove('charging-palm', 'firing-gun');
   finishCampaign();
   pose.yaw = turnSpeed = 0;
   audio.leaveScene();
+  course = null;
   simulation.reset();
   impact = 0;
   front = 1;
@@ -552,7 +694,7 @@ try {
   const saved = localStorage.getItem('ottoman:place');
   if (saved !== null && !locked(Number(saved))) place = Number(saved);
 } catch {}
-simulation.reset(Date.now(), place);
+simulation.reset(Date.now(), place, preferences.limited);
 showPlace(place);
 const remember = (id) => {
   try {
@@ -571,9 +713,27 @@ function unlockCheck() {
   remember(opened - 1);
   if (!simulation.completed) audio.flourish();
 }
+const atlas = createAtlas({
+  book,
+  report,
+  locked,
+  current: () => simulation.startDistrict,
+  dayScore(id) {
+    return daily.best(itinerary(id, preferences.limited, calendar()));
+  },
+  choose(id, day = false) {
+    const delta = id - simulation.startDistrict;
+    if (delta) select(delta);
+    $('openAtlas').blur();
+    if (day) start(false, itinerary(id, preferences.limited, calendar()));
+  },
+});
 $('next').onclick = () => select(1);
 $('prev').onclick = () => select(-1);
 $('again').onclick = () => start();
+$('replay').onclick = () => {
+  if (mode === 'end' && course) start(true, course);
+};
 $('pauseBtn').onclick = pause;
 $('back').onclick = menu;
 function sound(on) {
@@ -582,6 +742,7 @@ function sound(on) {
   if (audio.out) audio.out.gain.value = on ? 1 : 0;
   if (!on) {
     audio.stopLines();
+    audio.stopAccents();
     audio.stopShouts();
   }
   audio.music(mode);
@@ -661,6 +822,80 @@ document.addEventListener('visibilitychange', () => {
 window.addEventListener('blur', () => {
   if (mode === 'play') pause();
 });
+let padActive = false;
+const footer = document.querySelector('footer');
+const padHelp = document.createElement('div');
+padHelp.className = 'pad-help';
+function fillPadHints() {
+  const labels = lang === 'tr' ? ['Atla', 'Kay', 'Hücum', 'Atlas'] : ['Jump', 'Slide', 'Spin', 'Atlas'];
+  padHelp.innerHTML = ['A', 'B', 'X', 'Y']
+    .map((key, i) => '<kbd>' + key + '</kbd>' + labels[i])
+    .join('   ');
+}
+function padHints(show) {
+  if (padActive === show) return;
+  padActive = show;
+  document.body.classList.toggle('using-pad', show);
+  if (show) fillPadHints();
+}
+window.addEventListener('keydown', () => padHints(false));
+window.addEventListener('pointerdown', () => padHints(false));
+const padFrame = gamepad(
+  (cmd) => {
+    if (cmd === 'release') return spinInput('pad', false);
+    if (!loaded || lostGraphics || document.hidden || !document.hasFocus()) return;
+    padHints(true);
+    const direction = cmd === 'left' ? -1 : cmd === 'right' ? 1 : 0;
+    const accept = cmd === 'a' || cmd === 'start';
+    if (options.open) {
+      if (cmd === 'b') $('op-done').click();
+      return;
+    }
+    if (atlas.open) return atlas.pad(cmd);
+    if (palace.panel) {
+      if (cmd === 'b') palace.close();
+      return;
+    }
+    if (mode === 'menu') {
+      if (direction) select(direction);
+      if (cmd === 'y') atlas.show();
+      if (accept) start();
+      return;
+    }
+    if (mode === 'pause' || mode === 'end') {
+      if (cmd === 'b') menu();
+      else if (accept) start();
+      else if (cmd === 'x' && mode === 'end') $('replay').click();
+      return;
+    }
+    if (mode !== 'play') return;
+    if (cmd === 'start') return pause();
+    if (simulation.powers.choices) {
+      if ($('draft').hidden) return;
+      const cards = Array.from($('cards').children);
+      const active = cards.indexOf(document.activeElement);
+      if (direction) cards[(Math.max(0, active) + direction + cards.length) % cards.length]?.focus();
+      if (cmd === 'a') draft.choose(Math.max(active, 0));
+      return;
+    }
+    if (cmd === 'x') return spinInput('pad', true);
+    const action = {
+      left: 'left',
+      right: 'right',
+      up: 'jump',
+      a: 'jump',
+      down: 'slide',
+      b: 'slide',
+      y: 'slap',
+    }[cmd];
+    if (action) simulation.input(action);
+  },
+  () => {
+    if (padActive && mode === 'play') pause();
+    padHints(false);
+  },
+);
+const trialKeys = { KeyO: 'arrows', KeyC: 'cannon', KeyV: 'giant', KeyZ: 'armor', KeyK: 'purse', KeyM: 'march' };
 const keys = {
   KeyF: 'spin',
   KeyT: 'slap',
@@ -675,7 +910,7 @@ const keys = {
   KeyD: 'right',
 };
 window.addEventListener('keydown', (e) => {
-  if (!loaded || options.open) return;
+  if (lostGraphics || !loaded || options.open || atlas.open || e.defaultPrevented) return;
   if (palace.panel) {
     if (e.code === 'Escape') {
       e.preventDefault();
@@ -691,7 +926,13 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (e.target instanceof HTMLButtonElement && (e.code === 'Enter' || e.code === 'Space')) return;
+  if (mode === 'end' && e.code === 'KeyR' && !e.repeat) return $('replay').click();
+  if (mode === 'menu' && e.code === 'KeyM' && !e.repeat) return atlas.show();
   if (e.code === 'KeyH' && !e.repeat) return fillPalms();
+  if (trialKeys[e.code] && TEST_MODE && mode === 'play' && !e.repeat && !simulation.powers.charge && !simulation.powers.effects.length) {
+    simulation.powers.cast(simulation, trialKeys[e.code]);
+    return;
+  }
   if (e.code === 'KeyG' && !e.repeat) return fillRage();
   if (!keys[e.code] && !['Escape', 'KeyP', 'Enter'].includes(e.code)) return;
   e.preventDefault();
@@ -716,17 +957,38 @@ window.addEventListener('keydown', (e) => {
 window.addEventListener('keyup', (e) => {
   if (e.code === 'KeyF') spinInput('keyboard', false);
 });
-// In the menu, drag Pala Rıza to turn him around.
+// Only a release over a posed body triangle counts, never a drag across
+// the scenery. Recompute skinned bounds on demand, not on every frame.
+function tappedHero(e) {
+  const rect = stage.getBoundingClientRect();
+  const ray = new T.Raycaster();
+  ray.setFromCamera({
+    x: ((e.clientX - rect.left) / rect.width) * 2 - 1,
+    y: 1 - ((e.clientY - rect.top) / rect.height) * 2,
+  }, cam);
+  let hit = false;
+  pose.root.traverseVisible((m) => {
+    if (hit || !m.isSkinnedMesh) return;
+    m.computeBoundingSphere();
+    if (m.boundingBox) m.computeBoundingBox();
+    hit = ray.intersectObject(m, false).length > 0;
+  });
+  return hit;
+}
+const menuInteractive = () => loaded && mode === 'menu' && !palace.panel && !atlas.open && !options.open;
+const dragged = (e) => Math.hypot(e.clientX - grab.startX, e.clientY - grab.startY) > (e.pointerType === 'mouse' ? 5 : 10);
 let grab,
   turnSpeed = 0;
 stage.addEventListener('pointerdown', (e) => {
-  if (mode !== 'menu' || !loaded || palace.panel) return;
-  grab = { id: e.pointerId, x: e.clientX, time: performance.now() };
+  if (!menuInteractive() || !e.isPrimary || e.button !== 0) return;
+  grab = { id: e.pointerId, x: e.clientX, startX: e.clientX, startY: e.clientY, time: performance.now() };
   stage.setPointerCapture(e.pointerId);
   stage.classList.add('grabbing');
 });
 stage.addEventListener('pointermove', (e) => {
   if (grab?.id !== e.pointerId) return;
+  if (!grab.dragging && !dragged(e)) return;
+  grab.dragging = true;
   const now = performance.now(),
     turn = ((e.clientX - grab.x) / innerWidth) * 7;
   pose.yaw += turn;
@@ -734,10 +996,12 @@ stage.addEventListener('pointermove', (e) => {
   grab.x = e.clientX;
   grab.time = now;
 });
-for (const event of ['pointerup', 'pointercancel'])
+for (const event of ['pointerup', 'pointercancel', 'lostpointercapture'])
   stage.addEventListener(event, (e) => {
     if (grab?.id !== e.pointerId) return;
-    if (performance.now() - grab.time > 80) turnSpeed = 0;
+    if (!grab.dragging && event === 'pointerup' && !dragged(e) && menuInteractive() && tappedHero(e))
+      audio.menuReply();
+    if (!grab.dragging || performance.now() - grab.time > 80) turnSpeed = 0;
     grab = null;
     stage.classList.remove('grabbing');
   });
@@ -770,7 +1034,9 @@ function swipe(e) {
   if (touch?.id !== e.pointerId) return;
   const dx = e.clientX - touch.x,
     dy = e.clientY - touch.y;
-  if (Math.max(Math.abs(dx), Math.abs(dy)) < Math.min(innerWidth * 0.06, 34)) return;
+  const distance = Math.min(34, 0.06 * Math.min(innerWidth, innerHeight));
+  const scale = preferences.swipe === 'short' ? 0.66 : preferences.swipe === 'long' ? 1.48 : 1;
+  if (Math.max(Math.abs(dx), Math.abs(dy)) < Math.max(12, distance * scale)) return;
   if (mode === 'play' && !simulation.powers.choices)
     simulation.input(
       Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 'left' : 'right') : dy < 0 ? 'jump' : 'slide',
@@ -807,11 +1073,14 @@ if (matchMedia('(pointer:coarse)').matches)
   document.querySelector('footer').innerHTML =
     '<div>↔ <span data-text="keyLane"></span></div><div>↑ <span data-text="keyJump"></span></div>' +
     '<div>↓ <span data-text="keySlide"></span></div><div>↻ <span data-text="keySpin"></span></div>';
+footer.append(padHelp);
 // Turkish or English for every word on screen; the voice stays Turkish.
 let lastTip = 'tipDodge';
 function language() {
   applyText();
   options.translate();
+  atlas.translate();
+  fillPadHints();
   palace?.refresh();
   if (TEST_MODE) $('rage').title = lang === 'tr' ? 'Gazabı doldur (G)' : 'Fill rage (G)';
   $('fillPalms').title =
@@ -824,8 +1093,9 @@ function language() {
   $('sound').setAttribute('aria-label', audio.enabled ? t('soundOff') : t('soundOn'));
   if (audio.track) audio.indicate();
   $('tip').textContent = t(lastTip);
-  if (mode === 'end' && simulation.completed) report.draw(simulation);
+  if (mode === 'end' && simulation.completed) victory();
   if (mode === 'pause' || mode === 'end') {
+    showSummary();
     $('title').textContent =
       mode === 'pause' ? t('paused') : t(simulation.completed ? 'finished' : 'ended');
     $('again').querySelector('span').textContent =
@@ -868,13 +1138,16 @@ function camera() {
   const menuFov = (Math.atan(menuHeight / (2 * menuZ)) * 360) / Math.PI;
   // Widen with speed, easing off so the view never bends at any speed.
   const fov = (portrait ? 67 : 57) + 19 * (1 - Math.exp(-Math.max(0, simulation.speed - 8) / 21));
-  const giant = simulation.powers.timers.giant || 0;
+  const giant = simulation.powers.growth;
+  const shell = simulation.powers.effects.find(f => f.id === 'cannon');
+  const recoil = shell && !simulation.powers.firing
+    ? 1 - T.MathUtils.smoothstep(simulation.time - shell.time, .05, .63) : 0;
   const shake = !preferences.shake
     ? 0
     : mode === 'fall'
       ? Math.sin(impact * 71) * 0.088 * (1 - impact)
       : giant
-        ? 0.043 * Math.sin(simulation.time * 39)
+        ? 0.043 * giant * Math.sin(simulation.time * 39)
         : 0;
   cam.fov = mix(fov, menuFov, t);
   cam.near = front || mode === 'intro' ? 0.08 : 1.2;
@@ -887,23 +1160,23 @@ function camera() {
   cam.position.set(
     mix(simulation.x * follow, 0, t) + shake + 0.42 * bank,
     mix(
-      3.68 +
+      3.68 + .98 * recoil +
         simulation.branchHeight +
-        (giant ? 1.38 : 0) +
+        1.21 * giant +
         (simulation.falling ? impact * 0.96 : simulation.y * 0.17) +
         0.3 * Math.abs(bank),
       portrait ? 1.66 : 1.58,
       t,
     ),
     mix(
-      (portrait ? 6.62 : 5.59) + (giant ? 2.2 : 0) - (simulation.falling ? impact * 2.48 : 0),
+      (portrait ? 6.62 : 5.59) + 1.57 * giant - (simulation.falling ? impact * 2.48 : 0),
       menuZ,
       t,
     ),
   );
   cam.rotation.set(
     mix(
-      -0.255 - 0.05 * Math.abs(bank) + rise * 0.47 - (simulation.falling ? 0.78 * impact : 0),
+      -0.255 - .079 * recoil - 0.05 * Math.abs(bank) + rise * 0.47 - (simulation.falling ? 0.78 * impact : 0),
       portrait ? -0.041 : -0.063,
       t,
     ),
@@ -936,14 +1209,36 @@ function camera() {
   return Math.min(2.67, portrait ? 0 : a * menuHeight * 0.197);
 }
 function draw(now) {
-  const elapsed = Math.max(0, (now - old) / 1000);
+  if (lostGraphics) {
+    requestAnimationFrame(draw);
+    return;
+  }
+  padFrame();
+  let elapsed = Math.max(0, (now - old) / 1000);
+  // Leave the rendered contact frame on screen. Consume the stopped
+  // interval here so neither the runner nor the seal catches up afterwards.
+  if (mode === 'play' && hitStop > 0) {
+    const held = Math.min(hitStop, elapsed);
+    elapsed -= held;
+    hitStop -= held;
+    if (hitStop > 0) {
+      old = now;
+      requestAnimationFrame(draw);
+      return;
+    }
+    document.body.classList.remove('slap-contact');
+    audio.play('blast');
+  }
   const frameTime = Math.min(elapsed, 0.1);
   const dt = frameTime * draft.frame(frameTime, mode === 'play');
   old = now;
   const here = district(simulation, simulation.distance);
   audio.keepMusic(mode);
   const frozen =
-    mode === 'pause' || mode === 'end' || (mode === 'play' && dt === 0 && !$('draft').hidden);
+    mode === 'pause' ||
+    mode === 'end' ||
+    (mode === 'menu' && (atlas.open || options.open)) ||
+    (mode === 'play' && dt === 0 && !$('draft').hidden);
   if (frozen && frozenFrame) {
     requestAnimationFrame(draw);
     return;
@@ -952,8 +1247,8 @@ function draw(now) {
   if (mode !== 'pause' && mode !== 'end') {
     time += dt;
     if (mode === 'intro') openingShot(elapsed);
-    else if (mode === 'play' && simulation.powers.charge) {
-      simulation.step(elapsed);
+    else if (mode === 'play' && (simulation.powers.charge || simulation.powers.firing)) {
+      simulation.step(simulation.powers.firing ? frameTime : elapsed);
       updateHud();
     } else if (mode === 'play') {
       if ($('draft').hidden && !simulation.powers.choices) resolution.sample(elapsed);
@@ -984,7 +1279,9 @@ function draw(now) {
         for (const o of effect.targets) {
           if (o.pendingImpact && simulation.time >= o.slapAt) {
             o.pendingImpact = false;
-            showImpact(o, o.launched !== undefined);
+            // Offscreen contacts still score, but must not replace nearby debris.
+            if (o.at - simulation.distance <= sight(simulation.speed))
+              showImpact(o, o.launched !== undefined);
           }
         }
       }
@@ -1010,11 +1307,14 @@ function draw(now) {
       const grounded =
         simulation.y < 0.02 && !simulation.slide && !simulation.falling && !simulation.dead;
       if ($('draft').hidden && stride !== lastStride && grounded) {
-        audio.footstep(here);
-        if (here === 4) env.burst(simulation.x + 0.22 * (stride % 2 ? 1 : -1), 0.34, 0.1, 7, 0x84ecff);
+        if (simulation.powers.timers.giant) audio.play('stomp');
+        else audio.footstep(here);
       }
       lastStride = stride;
-      if ($('draft').hidden) audio.drums(simulation.powers.timers.march ? 180 : simulation.speed * 3.6);
+      if ($('draft').hidden) {
+        if (simulation.powers.timers.march) audio.march(simulation.time - simulation.powers.started.march);
+        else audio.drums(simulation.speed * 3.6);
+      }
       if (!simulation.spin || !$('draft').hidden) audio.stopWind();
       updateHud();
     } else if (mode === 'fall') {
@@ -1037,7 +1337,7 @@ function draw(now) {
     );
     if (mode === 'menu' && !palace.panel) {
       settleTurn(dt);
-      if (!options.open && !document.hidden) audio.menuIdle(Math.min(elapsed, 0.5));
+      if (!grab && !options.open && !atlas.open && !document.hidden) audio.menuIdle(Math.min(elapsed, 0.5));
     }
     const homeX = camera();
     pose(simulation, dt, time, front, homeX, impact, mode === 'intro' && !front ? INTRO - introTime : 0);
@@ -1057,8 +1357,25 @@ function draw(now) {
     audio.ambience(here, false);
   }
   const winding = simulation.powers.charge;
+  const firing = simulation.powers.firing;
   if (winding) chargeShot.render(winding.elapsed, preferences.shake);
-  else renderer.render(scene, cam);
+  else {
+    const slap = simulation.powers.effects.findLast((effect) => effect.id === 'slap');
+    if (slap && preferences.shake && !hitStop) {
+      const age = simulation.time - slap.time;
+      const kick = Math.sin(48 * age) * Math.exp(-12 * age);
+      cam.rotation.x += kick * 0.036;
+      cam.rotation.z -= kick * 0.019;
+    }
+    const shell = simulation.powers.effects.find((effect) => effect.id === 'cannon');
+    if (shell && !firing && preferences.shake) {
+      const age = simulation.time - shell.time;
+      cam.rotation.x += .04 * Math.sin(age * 53) * Math.exp(-age * 10);
+    }
+    renderer.render(scene, cam);
+    if (firing) gunShot(firing.age, cam.aspect, preferences.shake);
+    if (slap) slapImpact(slap, simulation.time, hitStop > 0, preferences.shake);
+  }
   requestAnimationFrame(draw);
 }
 // The browser prepares gradients, shadows and glyphs the first time an
@@ -1077,7 +1394,7 @@ async function warmInterface() {
   }
   const wait = () => new Promise((done) => setTimeout(done, 60));
   loader.style.opacity = 0.995;
-  $('guide').textContent = t('guideGap');
+  $('guideLabel').textContent = t('guideGap');
   $('turn').querySelector('span').textContent = t('turnRight');
   $('curtain').style.cssText = '--fade:0.5;--bars:8vh';
   $('flash').style.opacity = 1;
@@ -1149,7 +1466,10 @@ async function load() {
   };
   await step(t('loadHero'));
   pose = await makeHero(scene);
+  gunShot = bombardScene(renderer);
   chargeShot = makeChargeShot(scene, renderer, cam, pose.root);
+  slapImpact = makeSlapImpact(renderer, cam, pose.root);
+  pose.guards = titanGuards(pose.root);
   pose.moves = poseMoves;
   palace = createPalace({ pose, testMode: TEST_MODE, sim: simulation, audio });
   personality = createPersonality({ root: pose.root, scene, lang: () => lang });
@@ -1169,6 +1489,7 @@ async function load() {
   env.draw(simulation, 0, 0, front, cam);
   await env.warm(renderer, cam);
   chargeShot.render(1.2, false);
+  gunShot(BOMBARD.ignite + .05, cam.aspect, false);
   renderer.render(scene, cam);
   // Let the driver finish the full-screen passes before the browser
   // paints the short-lived interface states under the loading screen.

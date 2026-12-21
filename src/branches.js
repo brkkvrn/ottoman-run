@@ -41,7 +41,7 @@ export function branchOffset(sim, o) {
 // Match the ordinary bend's seal cooldown, including the passive upgrade.
 function bendTrail(sim, leg, end) {
   const lane = (leg % 3) - 1;
-  if (end - sim.lastSeal >= speedAt(end) * (SEAL_GAP - 0.8 * sim.powers.buff.seal)) {
+  if (end - sim.lastSeal >= speedAt(end, sim.limited) * (SEAL_GAP - 0.8 * sim.powers.buff.seal)) {
     sim.lastSeal = end;
     sim.trail(lane, end - 2, 3, 2);
     sim.add('seal', lane, end + 5, 1.29);
@@ -51,12 +51,12 @@ function bendTrail(sim, leg, end) {
 
 export function buildBranch(sim, leg, start, end, scheduled = leg % 4 === 2) {
   if (!scheduled) return false;
-  const speed = speedAt(end);
+  const speed = speedAt(end, sim.limited);
   const last = end - Math.max(8, 0.8 * speed);
   const interval = Math.max(8.6, 0.88 * speed);
-  const lead = Math.max(9, 0.89 * speedAt(start));
+  const lead = Math.max(9, 0.89 * speedAt(start, sim.limited));
   const gate = Math.min(start + Math.max(14, 1.38 * speed), last - 2 * interval - lead);
-  if (gate < start + Math.max(9.4, 0.81 * speedAt(start))) return false;
+  if (gate < start + Math.max(9.4, 0.81 * speedAt(start, sim.limited))) return false;
 
   const zone = district(sim, start);
   const style = districts[zone];
@@ -143,7 +143,7 @@ export function stepBranches(sim, dt) {
     sim.branchHeight = branchSurface(b, at, sim.x);
     // The HUD gives this message priority over its ordinary obstacle prompt.
     // Keep the first action visible and yield immediately on a lane change.
-    if (at < b.gate + speedAt(b.gate) * 0.72) {
+    if (at < b.gate + speedAt(b.gate, sim.limited) * 0.72) {
       if (b.kind === 'secret') sim.branchHint = hints.secret;
       if (b.kind === 'safe' && sim.lane !== 1) sim.branchHint = hints.safe;
       if (b.kind === 'risk' && sim.lane === 1) {

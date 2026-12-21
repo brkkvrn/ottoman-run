@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Runner, STEP, LANE, MAX_SPEED } from '../src/runner.js';
+import { BOMBARD, shotDistance } from '../src/powers.js';
 import { pickup, action, district, gapOnTile, speedAt } from '../src/journey.js';
 function until(sim, d) {
   while (sim.distance < d && !sim.dead) sim.step(STEP);
@@ -387,6 +388,13 @@ test('each five kills grant a unique three-card offer and bonuses reset on resta
     assert.equal(new Set(choices.map((c) => c.id)).size, 3);
     assert.equal(choices, s.powers.choices);
     s.powers.choose(s, 0);
+    if (i === 0 && choices[0].id === 'cannon') {
+      assert.equal(s.powers.rage, 5);
+      assert.equal(s.powers.choices, null);
+      s.step(BOMBARD.reveal);
+      assert.equal(s.powers.choices, null);
+      s.step(BOMBARD.end + STEP);
+    }
   }
   assert.equal(s.powers.rank, 2);
   assert.equal(
@@ -396,17 +404,55 @@ test('each five kills grant a unique three-card offer and bonuses reset on resta
   s.reset();
   assert.equal(s.powers.rage + s.powers.rank + s.powers.lives, 0);
 });
+test('bombard holds the runner through recoil, then strikes its own lane at the visible ball', () => {
+  const events = [];
+  const s = new Runner((type) => events.push(type));
+  s.next = Infinity;
+  s.objects = [
+    { kind: 'cart', lane: 0, at: 8 },
+    { kind: 'raider', lane: 0, at: 35 },
+    { kind: 'column', lane: 1, at: 14 },
+    { kind: 'sentinel', lane: 0, at: 65.1 },
+    { kind: 'coin', lane: 0, at: 10 },
+    { kind: 'gap', lane: 0, at: 17 },
+  ];
+  s.powers.cast(s,'cannon');
+  const [shell] = s.powers.effects;
+  assert.deepEqual(shell.targets, s.objects.slice(0,2));
+  s.step(BOMBARD.ignite-.01);
+  assert.equal(events.includes('cannonFire'),false);
+  s.step(.02);
+  assert.equal(events.filter(type=>type==='cannonFire').length,1);
+  s.step(BOMBARD.reveal-BOMBARD.ignite);
+  assert.equal(s.powers.firing,null);
+  assert.equal(s.time,0);
+  assert.equal(s.distance,0);
+  assert.equal(s.smashed+s.defeated,0);
+  for (const target of shell.targets) {
+    assert(Math.abs(shotDistance(shell,target.cannonAt)-target.at)<.01);
+    s.step(target.cannonAt-s.time-.001);
+    assert(!target.cannonHit);
+    s.step(.002);
+    assert(target.cannonHit);
+  }
+  assert.equal(s.defeated,1);
+  assert.equal(s.smashed,1);
+  s.step(1);
+  assert.equal(s.powers.effects.length,0);
+  assert.equal(s.powers.playbackRate(s.time),1);
+});
 test('slap, cannon and arrow storm have different ranges and target rules', () => {
   for (const [id, dead] of [
-    ['slap', [0, 1, 2]],
+    ['slap', [0, 1, 2, 3, 4, 7]],
     ['cannon', [1, 3]],
     ['arrows', [0, 2, 4]],
   ]) {
     const s = new Runner();
-    s.objects = ['raider', 'cart', 'sentinel', 'column', 'raider', 'gap', 'coin'].map((kind, i) => ({
+    s.next = Infinity;
+    s.objects = ['raider', 'cart', 'sentinel', 'column', 'raider', 'gap', 'coin', 'sentinel', 'cart'].map((kind, i) => ({
       kind,
-      at: [7, 8, 12, 38, 51, 14, 11][i],
-      lane: [-1, 0, 1, 0, 1, 0, 0][i],
+      at: [7, 8, 12, 38, 51, 14, 11, 200, 200.01][i],
+      lane: [-1, 0, 1, 0, 1, 0, 0, -1, 0][i],
     }));
     s.powers.hasSlap = true;
     if (id === 'slap') {
@@ -419,6 +465,46 @@ test('slap, cannon and arrow storm have different ranges and target rules', () =
       dead,
     );
   }
+});
+test('arrow salvos hit once on contact, continue to acquire foes and finish before another offer', () => {
+  const events = [];
+  const s = new Runner((event) => events.push(event));
+  const p = s.powers;
+  s.next = Infinity;
+  const late = {kind:'sentinel',lane:1,at:30,onScreen:false};
+  const cart = {kind:'cart',lane:1,at:27};
+  s.objects = [late,cart,...[6,11,19,28].map(at=>({kind:'raider',lane:0,at}))];
+  p.cast(s,'arrows',3);
+  assert.equal(s.defeated,0);
+  assert.equal(late.launched,undefined);
+  s.step(.75);
+  assert.equal(s.defeated,4);
+  late.onScreen=true;
+  s.step(.8);
+  assert.equal(s.defeated,5);
+  assert.equal(p.bonus,250);
+  assert.equal(cart.taken,undefined);
+  assert.equal(p.choices,null);
+  s.step(1.6);
+  assert.equal(p.choices.length,3);
+  assert.equal(events.filter(e=>e==='arrowFlight').length,6);
+  assert.equal(events.filter(e=>e==='arrowLand').length,6);
+  assert.equal(events.filter(e=>e==='strike').length,5);
+  assert.equal(p.playbackRate(s.time),1);
+});
+test('the last arrow reaches a distant foe before the effect ends, even while marching', () => {
+  const s=new Runner();
+  s.next=Infinity;
+  s.objects=[];
+  s.powers.cast(s,'march');
+  s.powers.cast(s,'arrows');
+  assert.equal(s.powers.playbackRate(0),.7);
+  s.step(2);
+  s.objects.push({kind:'raider',at:s.distance+72,lane:1});
+  s.step(1.2);
+  assert.equal(s.defeated,1);
+  assert.equal(s.powers.effects.length,0);
+  assert.equal(s.powers.playbackRate(s.time),.7);
 });
 test('giant breaks rows, armour saves twice, march doubles glory, purse pulls off-lane coins', () => {
   const s = new Runner();

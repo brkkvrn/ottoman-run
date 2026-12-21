@@ -1,10 +1,21 @@
-import { effectSamples } from '../src/effects.js';
+import { effectSamples, powerLevels } from '../src/effects.js';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 
-// Audition the three gameplay cues, then a successful strike and a smashed crate.
+for (const cue of Object.keys(powerLevels)) {
+  const samples = effectSamples(cue, 48000);
+  for (const wave of samples) {
+    const energy = wave.reduce((s, v) => s + v * v, 0) / wave.length;
+    assert(
+      wave.every((v) => Number.isFinite(v) && Math.abs(v) < 0.9),
+      cue,
+    );
+    assert(energy > 0.0001 && energy < 0.2, cue);
+  }
+}
+// Audition the runner's cues and a volley landing.
 const rate = 44100;
-const length = rate * 5;
+const length = rate * 6;
 const channels = [new Float32Array(length), new Float32Array(length)];
 for (const [kind, offset] of [
   ['spin', 0],
@@ -14,6 +25,8 @@ for (const [kind, offset] of [
   ['strike', 2.88],
   ['spin', 3.7],
   ['smash', 3.97],
+  ['arrowFlight', 5.1],
+  ['arrowLand', 5.44],
 ]) {
   const samples = effectSamples(kind, rate);
   samples.forEach((wave, i) => {

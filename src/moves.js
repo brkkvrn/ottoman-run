@@ -44,7 +44,7 @@ function rideHeight(kind, p) {
 
 export function buildMove(s, leg, start, end, scheduled = leg % 4 === 3) {
   if (!scheduled) return false;
-  const speed = speedAt(end);
+  const speed = speedAt(end, s.limited);
   const at = start + Math.max(15, 1.28 * speed);
   const last = end - Math.max(10, 0.84 * speed);
   if (last - at < 1.7 * speed) return false;
@@ -54,7 +54,7 @@ export function buildMove(s, leg, start, end, scheduled = leg % 4 === 3) {
   const lane = kind === 'rope' ? 0 : side;
   const pass = -side;
   const other = lane === 0 ? side : 0;
-  const v = speedAt(at);
+  const v = speedAt(at, s.limited);
   const span = v * 0.97;
   const stage = { kind, lane, at, span, hint: hint(kind, lane), used: false };
   s.moves.stages.push(stage);

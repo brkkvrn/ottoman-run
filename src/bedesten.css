@@ -1,6 +1,6 @@
 /* Bedesten sits over the existing game camera. The space between panels
    remains a drag target even on narrow screens and notched phones. */
-#options, #bedesten {
+#options, #bedesten, #atlas, #result .panel {
   --brass: #ffd583;
   --wine: #321421;
   --line: #db995b73;

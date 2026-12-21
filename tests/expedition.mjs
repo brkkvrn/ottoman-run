@@ -6,6 +6,50 @@ const read = (file) => readFileSync('src/' + file, 'utf8');
 mkdirSync('.checks', { recursive: true });
 // Use the actual render path. Only suppress collisions while seeking the requested shot.
 const probe = `
+window.gardenTime=(full,quality)=>{
+   window.fullGarden=full;
+   window.resources(quality);
+   window.seek(5,'road','sunset');
+   const gl=renderer.getContext(),pixel=new Uint8Array(4);
+   const flush=()=>gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel);
+   for(let i=0;i<4;i++)renderer.render(scene,cam);
+   flush();
+   const t0=performance.now();
+   const count=45;
+   for(let i=0;i<count;i++)renderer.render(scene,cam);
+   flush();
+   return {ms:(performance.now()-t0)/count,tris:renderer.info.render.triangles};
+};
+window.costs=()=>{
+ const groups=new Map(),saved=[];
+ scene.traverseVisible(o=>{
+   if(!o.isMesh)return;
+   const old=o.onAfterRender;
+   saved.push([o,old]);
+   o.onAfterRender=function(r,scene,camera,g,material){
+     if(camera===cam){
+        let root=this;
+        while(root.parent&&root.parent!==scene)root=root.parent;
+        const tag=root.name||this.name||root.type;
+        const stats=groups.get(tag)||{calls:0,tris:0};
+        stats.calls++;
+        stats.tris+=Math.floor((g.index||g.attributes.position).count/3)*(this.isInstancedMesh?this.count:1);
+        groups.set(tag,stats);
+     }
+     old.apply(this,arguments);
+   }
+ });
+ try{renderer.render(scene,cam);}
+ finally{for(const [o,prev] of saved)o.onAfterRender=prev;}
+ return {total:renderer.info.render.triangles,groups:[...groups].sort((a,b)=>b[1].tris-a[1].tris).slice(0,5)};
+};
+window.resources=(quality)=>{
+  if(quality && preferences.quality!==quality){
+    preferences.quality=quality;
+    resize();
+  }
+  return {...renderer.info.memory,programs:renderer.info.programs.length};
+};
 window.expression=(name,seconds)=>{
   const face=pose.root.getObjectByName('Portrait');
   const s=simulation;
@@ -61,6 +105,16 @@ window.seek = (zone,kind,weather) => {
      }
    }
    if(kind==='road'&&at>6)break;
+   if(kind==='arrival'&&at>=FINISH-14)break;
+   if(kind==='craft'){
+     const exhibit=s.objects.find(o=>o.kind===previewKinds[zone]);
+     if(exhibit){
+       const side=s.objects.find(o=>o.at===exhibit.at&&o.lane!==0);
+       s.moveTo(-side.lane);
+       if(exhibit.at-at<5)break;
+     }
+   }
+   if(kind==='badge'&&s.objects.some(o=>o.kind==='insignia'&&o.at-at<9))break;
    if(kind==='bend'&&at>=78)break;
    if(kind==='passed' && at>=18){
      s.objects=[{kind:'crate',at:at-weather,lane:0},{kind:'freight',at:at-weather,lane:1}];
@@ -122,6 +176,7 @@ window.seek = (zone,kind,weather) => {
  const face=pose.root.getObjectByName('Portrait');
  const scowl=face.morphTargetInfluences[face.morphTargetDictionary.Scowl];
  if((kind==='charge' || (kind==='slap' && weather<.24)) && !(scowl>.9))throw Error('Missing scowl '+scowl);
+ if(kind==='craft'&&!scene.getObjectByName('Obstacle_'+previewKinds[zone])?.visible)throw Error('Missing '+previewKinds[zone]);
  if(kind==='passed')for(const type of ['crate','freight']){
    const model=scene.getObjectByName('Obstacle_'+type);
    if(!model?.visible || model.position.z<weather-.25) throw Error('Early disappearance: '+type);
@@ -142,9 +197,28 @@ load()`;
 const bundle = await build({
   stdin: {
     resolveDir: 'src',
-    contents: read('main.js').replace(/requestAnimationFrame\(draw\);\s*\}\s*load\(\)/, () => probe),
+    contents:
+      "import {landmarks as previewKinds} from './journey.js';\n" +
+      read('main.js').replace(/requestAnimationFrame\(draw\);\s*\}\s*load\(\)/, () => probe),
   },
   bundle: true,
+  plugins: process.env.GARDEN_ONLY
+    ? [
+        {
+          name: 'compare-garden',
+          setup(builder) {
+            builder.onLoad({ filter: /[\\/]world\.js$/ }, () => ({
+              contents: read('world.js').replace(
+                /id\s*===\s*5\s*&&\s*at\s*-\s*sim\.distance\s*>\s*32/,
+                '!window.fullGarden && $&',
+              ),
+              loader: 'js',
+              resolveDir: process.cwd() + '/src',
+            }));
+          },
+        },
+      ]
+    : [],
   loader: { '.glb': 'binary', '.jpg': 'dataurl', '.mp3': 'binary' },
   write: false,
 });
@@ -173,7 +247,7 @@ try {
   await p.setContent(
     read('page.html').replace(
       '/*style*/',
-      ['style', 'palace', 'bedesten', 'career', 'hud', 'honours']
+      ['style', 'palace', 'bedesten', 'career', 'hud', 'honours', 'atlas']
         .map((k) => read(k + '.css'))
         .join('\n'),
     ),
@@ -219,6 +293,7 @@ try {
     await check(0, 'finish', points);
     assert.equal(await p.locator('#victory .earned').count(), stars);
     assert.equal(await p.locator('.hon-row').count(), 5);
+    assert.equal(await p.locator('.hon-medals i').count(), 3);
     assert.match(await p.locator('.hon-row small').first().textContent(), /^2[.,]000 m$/);
     assert(
       await p.evaluate(() => {
@@ -235,7 +310,63 @@ try {
       }),
     );
   }
-  if (process.env.SHADOW_ONLY) {
+  if (process.env.GARDEN_ONLY) {
+    for (const quality of ['high', 'eco']) {
+      const modes = [[], []];
+      for (let i = 0; i < 10; i++)
+        for (const k of i % 2 ? [1, 0] : [0, 1]) {
+          const result = await p.evaluate(([full, q]) => window.gardenTime(full, q), [!k, quality]);
+          if (i > 0) modes[k].push(result);
+        }
+      const [near, far] = modes.map((r) => r.sort((a, b) => a.ms - b.ms)[4]);
+      console.log('Garden ' + quality + ' ' + JSON.stringify({ near, far }));
+      assert(far.tris < near.tris * 0.95);
+    }
+    assert.deepEqual(errors, []);
+  } else if (process.env.COST_ONLY) {
+    for (const quality of ['high', 'eco']) {
+      for (let zone = 0; zone < 10; zone++) {
+        const out = await p.evaluate(
+          ([z, q]) => {
+            window.resources(q);
+            window.seek(z, 'road', 'sunset');
+            return window.costs();
+          },
+          [zone, quality],
+        );
+        console.log('Cost ' + quality + ' ' + zone + ' ' + JSON.stringify(out));
+      }
+    }
+    assert.deepEqual(errors, []);
+  } else if (process.env.CYCLE_ONLY) {
+    // Reuse one context. After the first tour every asset in these same
+    // views should already be known, including the district-specific art.
+    const history = [];
+    for (let cycle = 0; cycle < 4; cycle++) {
+      const samples = [];
+      for (let zone = 0; zone < 10; zone++) {
+        const state = await p.evaluate((z) => {
+          const quality = ['high', 'eco', 'auto'][z % 3];
+          window.resources(quality);
+          window.seek(z, 'road', 'sunset');
+          window.seek(z, 'craft', z % 2 ? 'dawn' : 'rain');
+          window.seek(z, 'badge', 'night');
+          return window.resources();
+        }, zone);
+        samples.push(state);
+      }
+      history.push(samples);
+      console.log('Tour ' + cycle + ' ' + JSON.stringify(samples.at(-1)));
+    }
+    for (const field of ['textures', 'geometries', 'programs']) {
+      const growth = history[3].at(-1)[field] - history[1].at(-1)[field];
+      assert(growth <= 2, field + ' grew by ' + growth + ' after warmup');
+    }
+    assert.deepEqual(errors, []);
+  } else if (process.env.CRAFT_ONLY) {
+    for (let zone = 0; zone < 10; zone++) await check(zone, 'craft');
+    assert.deepEqual(errors, []);
+  } else if (process.env.SHADOW_ONLY) {
     for (const zone of [0, 4, 6, 7, 8]) {
       await check(zone, 'road', 'dawn');
       console.log('shadow', await p.evaluate(() => window.shadowTest('hero')));
@@ -251,6 +382,9 @@ try {
     await check(4, 'road', 'rain');
     for (const point of [0.08, 0.16, 0.245, 0.32, 0.45, 0.8]) await check(8, 'slap', point);
     for (const depth of [1, 2.1, 3.5, 5.9, 8]) await check(0, 'passed', depth);
+    await check(0, 'arrival');
+    await check(4, 'arrival', 'night');
+    await check(6, 'badge', 'noon');
     await check(0, 'branch');
     await check(6, 'secret');
     await shadow();
@@ -272,7 +406,14 @@ try {
     assert(await p.locator('body.charging-palm').count());
     await check(1, 'road', 'night');
     await check(5, 'branch', 'dawn');
+    await check(8, 'arrival', 'dawn');
+    await check(1, 'badge', 'night');
     await win('sunset', 1);
+    await p.setViewportSize({ width: 320, height: 568 });
+    await win(11930, 2);
+    await p.setViewportSize({ width: 568, height: 320 });
+    await win(13250, 3);
+    await p.setViewportSize({ width: 390, height: 844 });
     await p.locator('#again').tap();
     assert.equal(await p.getAttribute('body', 'data-mode'), 'play');
     assert(await p.isHidden('#victory'));

@@ -151,7 +151,6 @@ export function hazard(kind, wide = false) {
     for (const s of [-1, 1]) {
       box(g, oak, 0, -0.19, s * 1.64, 8, 0.39, 0.21);
       for (let j = -8; j <= 8; j++) {
-        box(g, j % 2 ? brass : ruby, 0.46 * j, 0.026, 1.79 * s, 0.45, 0.04, 0.22);
         box(g, 0x804123, 0.46 * j, -0.065, s * 1.53, 0.38, 0.13, 0.35 + 0.12 * Math.cos(j * 18));
       }
     }

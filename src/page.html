@@ -85,7 +85,8 @@ loading(0.03, english ? 'Downloading the game' : 'Oyun indiriliyor');
 <canvas id="swap" aria-hidden="true"></canvas>
 <div class="shade"></div>
 <div id="location"><span id="region"></span><b id="metres"></b><span id="shields"></span><i></i></div>
-<div id="guide" hidden></div>
+<div id="guide" hidden><span id="guideLabel"></span><i id="guideTime" aria-hidden="true"></i></div>
+<aside id="badgeCue" hidden role="status"></aside>
 <div id="powerDock">
 <button type="button" id="rage" disabled><span></span><i></i><b id="activePowers"></b></button>
 <button id="fillPalms" type="button" hidden><svg viewBox="0 0 40 40" aria-hidden="true"><use href="#palmIcon"/></svg><span id="fillLabel">+4 Avuç</span><kbd>H</kbd></button>
@@ -117,7 +118,7 @@ loading(0.03, english ? 'Downloading the game' : 'Oyun indiriliyor');
  <svg class="seal"><use href="#seal"/></svg>
  <h1><span data-title="Ottoman">Ottoman</span><span data-title="Run">Run<sup>®</sup></span></h1>
  <div class="name"><i></i>PALA RIZA<i></i></div>
- <div class="glass" id="select"><button id="prev" data-label="prev" aria-label="Önceki menzil">‹</button><div><small id="placeLabel">MENZİL 1 / 6</small><b id="placeName">Kapalıçarşı</b></div><button id="next" data-label="next" aria-label="Sonraki menzil">›</button></div>
+ <div class="glass" id="select"><button id="prev" data-label="prev" aria-label="Önceki menzil">‹</button><button id="openAtlas" type="button" aria-haspopup="dialog"><svg viewBox="0 0 32 32" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="2" d="M2 7 11 3 21 7 30 3V25L21 29 11 25 2 29ZM11 3V25M21 7V29"/><path d="M16 10 19 16 16 21 13 16Z"/></svg><span><small id="placeLabel">MENZİL 1 / 10</small><b id="placeName">Kapalıçarşı</b></span></button><button id="next" data-label="next" aria-label="Sonraki menzil">›</button></div>
  <button class="primary" id="start"><svg><use href="#play"/></svg><span data-text="start">Sefere Çık</span></button>
 </main>
 <div id="palace">
@@ -145,11 +146,14 @@ loading(0.03, english ? 'Downloading the game' : 'Oyun indiriliyor');
  <h2 id="title"></h2>
  <div id="victory" hidden></div>
  <div class="stats"><div><span data-text="score">ŞAN</span><b id="finalScore"></b></div><div><span data-text="coins">AKÇE</span><b id="finalCoins"></b></div><div><span data-text="distance">MESAFE</span><b id="distance"></b></div></div>
+ <div id="runSummary"></div>
  <p id="tip"></p>
  <button class="primary" id="again"><svg><use href="#retry"/></svg><span>Yeniden Sefere Çık</span></button>
- <button id="back"><svg><use href="#home"/></svg><span data-text="back">Otağa Dön</span></button>
+ <div class="result-links"><button id="replay"><svg><use href="#retry"/></svg><span></span></button>
+ <button id="back"><svg><use href="#home"/></svg><span data-text="back">Otağa Dön</span></button></div>
  </div>
 </section>
+<div id="displayLost" hidden role="alert"><svg aria-hidden="true"><use href="#seal"/></svg><strong></strong><span></span><button type="button" hidden></button></div>
 <div id="error" data-text="error" hidden>Sefer başlayamadı. WebGL 2 destekleyen bir tarayıcıda donanım hızlandırmayı açıp sayfayı yenile.</div>
 <script>/*script*/</script>
 </body></html>

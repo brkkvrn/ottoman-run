@@ -219,8 +219,6 @@ function broken(root, tiles) {
   const edges = group(root);
   for (const s of sides) {
     box(edges, oak, 0, -0.15, s * (GAP_HALF + 0.08), 7.78, 0.31, 0.16);
-    for (let j = -8; j <= 8; j++)
-      box(edges, j % 2 ? gilt : ruby, j * 0.449, 0.017, s * (GAP_HALF + 0.14), 0.441, 0.04, 0.24);
   }
   bake(edges);
   for (let i = 0; i < 4; i++) {

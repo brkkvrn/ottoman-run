@@ -533,9 +533,10 @@ function ribbons(fx) {
   };
 }
 
-function tailor(root, fx) {
+export function tailor(root, fx) {
   const holdBeads = bindGrip(root);
   const head = root.getObjectByName('Head');
+  const tassel = root.getObjectByName('FezTassel');
   const materials = new Set();
   let shoe, wrap, paintShoe, paintFX, atlas, map, beads, dyer, necklace;
   root.traverse((o) => {
@@ -623,6 +624,7 @@ function tailor(root, fx) {
   function wear(key, id, silk = false) {
     if (key === 'hat' && head && (worn.turban !== silk || worn.hat !== id)) {
       worn.turban = silk;
+      if (tassel) tassel.visible = !silk;
       if (silk && !wrap) wrap = turban(head);
       wrap?.(silk, id);
     }

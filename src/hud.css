@@ -204,6 +204,20 @@
     flex-direction: column;
   }
 }
+#options .op-controls small {
+  display:block;
+  margin: 3px 0 0 2px;
+  font-size:.76em;
+  color:#f5c883;
+}
+body.left-hand[data-mode='play'] #spin {
+  right:auto;
+  left:max(var(--skill-right),env(safe-area-inset-left));
+}
+body.left-hand[data-mode='play'] #slap {
+  right:auto;
+  left:calc(max(var(--skill-right),env(safe-area-inset-left)) + var(--spin-size)*.09);
+}
 /* Chased brass over dark woven cloth, with a crimson reverse. */
 h1 span + span {
   width: max-content;
@@ -588,19 +602,12 @@ body[data-mode='play'] #slap b {
   bottom: 55%;
   right: -8px;
 }
-body.charging-palm[data-mode='play']
+body:is(.charging-palm, .slap-contact, .firing-gun)[data-mode='play']
   :is(#hud, #spin, #slap, #guide, #location, #powerDock, #turn, #buildTag, #pala-reply) {
   visibility: hidden;
 }
-body.charging-palm[data-mode='play'] nav button:not(#pauseBtn) {
+body:is(.charging-palm, .firing-gun)[data-mode='play'] nav button:not(#pauseBtn) {
   display: none;
-}
-#palmImpact {
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  background: radial-gradient(circle at 57% 43%, #fffbd2, #ffac3d88 46%, transparent);
-  opacity: 0;
 }
 #slapTime {
   position: absolute;
@@ -750,4 +757,83 @@ body.charging-palm[data-mode='play'] nav button:not(#pauseBtn) {
   body[data-mode='menu'] #palace {
     bottom: max(15px, env(safe-area-inset-bottom));
   }
+}
+
+#guideTime {
+  position: absolute;
+  bottom: 3px;
+  left: 9%;
+  width: 82%;
+  height: 3px;
+  background: #ffdc80;
+  transform-origin: center;
+  border-radius: 3px;
+  pointer-events: none;
+}
+#guide.special #guideTime {
+  display: none;
+}
+#guide.urgent #guideTime {
+  background: #ff835a;
+  box-shadow: 0 0 7px #ff8e32;
+}
+
+#options .op-swipe label {
+  width: 100%;
+  justify-content: space-between;
+}
+@media (pointer: fine) and (hover: hover) {
+  #options .op-swipe {
+    display: none;
+  }
+}
+
+#displayLost {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  background: #1d101eef;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  color: #ffe8b8;
+  text-align: center;
+  padding: 16px;
+  font-size: 20px;
+}
+#displayLost svg {
+  width: 10em;
+  height: 1.8em;
+  color: #ffce7d;
+}
+#displayLost strong {
+  font:
+    700 1.25em Georgia,
+    serif;
+}
+#displayLost button {
+  padding: 10px 24px;
+  border: 1px solid #fcc570;
+  background: #683142;
+  border-radius: 8px;
+}
+
+body:not(.using-pad) footer .pad-help,
+body.using-pad footer > div:not(.pad-help) {
+  display: none;
+}
+body.using-pad footer .pad-help {
+  gap: 0.38em;
+  white-space: pre;
+}
+body.using-pad footer .pad-help kbd {
+  border-radius: 50%;
+  margin: 0 0 0 0.28em;
+}
+body.using-pad #cards button:focus {
+  outline: 3px solid #ffec9a;
+  outline-offset: 3px;
+  box-shadow: 0 0 20px #fed5578c;
 }

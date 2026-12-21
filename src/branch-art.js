@@ -255,6 +255,8 @@ function bridge(scene, cloth) {
   return (sim, b, local) => {
     road.visible = !!b;
     if (!b) return;
+    // Give submerged embroidery its colour back under the teal lamps.
+    road.material[0].emissive.setHex(b.zone === 4 ? 0xa7a5a1 : 0x565048);
     const from = Math.max(Math.floor(b.gate) - 5, Math.floor(sim.distance / 24) * 24 - 12);
     if (last !== b || origin !== from || lift !== b.lift) {
       last = b;

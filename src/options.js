@@ -9,8 +9,11 @@ const defaults = {
   enabled: true,
   musicEnabled: true,
   quality: 'auto',
+  swipe: 'normal',
   shake: true,
   guides: true,
+  limited: false,
+  leftHand: false,
 };
 export const preferences = { ...defaults };
 try {
@@ -20,6 +23,7 @@ try {
     if (typeof v !== typeof value) continue;
     if (typeof v === 'number' && (!Number.isFinite(v) || v < 0 || v > 100)) continue;
     if (name === 'quality' && !['auto', 'high', 'eco'].includes(v)) continue;
+    if (name === 'swipe' && !['short', 'normal', 'long'].includes(v)) continue;
     preferences[name] = v;
   }
 } catch {}
@@ -43,6 +47,13 @@ export function createOptions({ audio, mode, pause, blocked, resize, language, s
     auto: ['Otomatik', 'Automatic'],
     shake: ['Ekran sarsıntısı', 'Camera shake'],
     guides: ['Engel ipuçları', 'Obstacle hints'],
+    limited: ['80 km/sa sınırı', '80 km/h limit'],
+    leftHand: ['Sol el', 'Left-handed'],
+    swipe: ['Parmak kaydırma mesafesi', 'Swipe distance'],
+    short: ['Kısa', 'Short'],
+    normal: ['Normal', 'Normal'],
+    long: ['Uzun', 'Long'],
+    nextRun: ['Sonraki seferden itibaren', 'Applies from the next run'],
     language: ['Dil', 'Language'],
     reset: ['Varsayılanlar', 'Defaults'],
     done: ['Tamam', 'Done'],
@@ -65,6 +76,8 @@ export function createOptions({ audio, mode, pause, blocked, resize, language, s
      <label><span data-option="language"></span><select id="op-language"><option value="tr">Türkçe</option><option value="en">English</option></select></label>
      <label><span data-option="quality"></span><select id="op-quality"><option value="auto" data-option="auto"></option><option value="high" data-option="high"></option><option value="eco" data-option="eco"></option></select></label>
     </div>
+    <div class="op-row op-controls"><div>${toggle('limited')}<small data-option="nextRun"></small></div>${toggle('leftHand')}</div>
+    <div class="op-row op-swipe"><label><span data-option="swipe"></span><select id="op-swipe"><option value="short" data-option="short"></option><option value="normal" data-option="normal"></option><option value="long" data-option="long"></option></select></label></div>
     <div class="op-row op-buttons"><button id="op-reset" data-option="reset"></button><button id="op-done" data-option="done"></button></div>`;
   document.body.append(menu);
   const input = (k) => menu.querySelector('#op-' + k);
@@ -83,13 +96,20 @@ export function createOptions({ audio, mode, pause, blocked, resize, language, s
       node.textContent = names[node.dataset.option][en];
     input('language').value = lang;
   }
+  function handedness() {
+    document.body.classList.toggle('left-hand', preferences.leftHand);
+  }
+  handedness();
   function sync() {
+    handedness();
     for (const k of levels) {
       input(k).value = preferences[k];
       input(k).nextElementSibling.value = preferences[k] + '%';
     }
-    for (const k of ['enabled', 'musicEnabled', 'shake', 'guides']) input(k).checked = preferences[k];
+    for (const k of ['enabled', 'musicEnabled', 'shake', 'guides', 'limited', 'leftHand'])
+      input(k).checked = preferences[k];
     input('quality').value = preferences.quality;
+    input('swipe').value = preferences.swipe;
   }
   let resume = false;
   trigger.onclick = () => {
@@ -108,7 +128,12 @@ export function createOptions({ audio, mode, pause, blocked, resize, language, s
     resume = false;
     trigger.blur();
   };
-  input('done').onclick = () => menu.close();
+  input('done').onclick = () => {
+    // close() restores focus before the asynchronous close event. An
+    // immediate Enter should start the run, not reopen the settings.
+    menu.close();
+    trigger.blur();
+  };
   input('reset').onclick = () => {
     Object.assign(preferences, defaults);
     audio.musicEnabled = true;
@@ -121,7 +146,16 @@ export function createOptions({ audio, mode, pause, blocked, resize, language, s
     setLang(e.target.value);
     language();
   };
-  for (const k of ['shake', 'guides', 'quality', 'enabled', 'musicEnabled'])
+  for (const k of [
+    'shake',
+    'guides',
+    'quality',
+    'enabled',
+    'musicEnabled',
+    'limited',
+    'leftHand',
+    'swipe',
+  ])
     input(k).onchange = (e) => {
       if (k === 'enabled') sound(e.target.checked);
       else if (k === 'musicEnabled') {
@@ -130,7 +164,7 @@ export function createOptions({ audio, mode, pause, blocked, resize, language, s
         else audio.music(mode());
         audio.indicate();
       } else {
-        preferences[k] = k === 'quality' ? e.target.value : e.target.checked;
+        preferences[k] = k === 'quality' || k === 'swipe' ? e.target.value : e.target.checked;
         if (k === 'quality') resize();
       }
       save();

@@ -87,9 +87,25 @@ export function erguvan(g, x, z, seed = 0, size = 1) {
   });
   tuft(t, blossom[1], 0.1, 3.45, 0, 0.72, 0.55, seed + 3);
   tuft(t, blossom[3], -0.3, 3.2, 0.4, 0.5, 0.42, seed + 7);
-  // Fallen petals around the foot of the tree.
-  const petals = cyl(t, 0xe39aba, 0.1, 0.075, 0, 1.05, 1.2, 0.015, 14);
-  petals.scale.z = 0.85;
+  // Scatter faceted leaves among the roots, keeping their bases just above
+  // the grass even on trees of different heights.
+  for (let j = 0; j < (compactScenery ? 1 : 3); j++) {
+    const positions = [], uv = [];
+    for (let i = 0; i < 26; i++) {
+      const a = i * 2.4 + 0.67*j;
+      const r = .17 + 1.39*hash(i,j,2,seed);
+      const cx = Math.cos(a)*r, cz = Math.sin(a)*r*.81;
+      const y = .068 / size + .003*j + .002*Math.sin(i);
+      const dx = .042*Math.cos(4*a), dz = .042*Math.sin(4*a);
+      positions.push(cx+dx,y,cz+dz, cx-dx,y,cz-dz, cx-2.5*dz,y+.017,cz+2.5*dx);
+      uv.push(0,0, 1,0, .5,1);
+    }
+    const geo = new T.BufferGeometry();
+    geo.setAttribute('position', new T.Float32BufferAttribute(positions,3));
+    geo.setAttribute('uv', new T.Float32BufferAttribute(uv,2));
+    geo.computeVertexNormals();
+    mesh(t, geo, blossom[1+j]);
+  }
   return t;
 }
 

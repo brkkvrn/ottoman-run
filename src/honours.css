@@ -226,3 +226,41 @@
     font-size: 0.96em;
   }
 }
+
+.hon-medals {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.62em;
+  color: #ffe0a3;
+  margin-top: 0.39em;
+  font-size: 0.93em;
+}
+.hon-medals i {
+  color: #ffe1a2;
+  display: block;
+}
+@media (min-aspect-ratio: 13/10) and (max-height: 590px) {
+  #result.won .result-links {
+    grid-column: 1;
+    grid-row: 3;
+    gap: 0.8em;
+  }
+  #result.won .result-links button {
+    font-size: 0.86em;
+  }
+  #result.won .hon-stars {
+    height: 4.1em;
+  }
+  .hon-medals {
+    margin-top: 0.21em;
+  }
+}
+@media (max-height: 340px) and (orientation: landscape) {
+  #result.won {
+    padding-top: 41px;
+  }
+  #result.won .panel {
+    font-size: min(3.8dvh, 2.24vw);
+  }
+}

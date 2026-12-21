@@ -1,4 +1,4 @@
-import { T, group, box, ball, mesh, cyl, ring, lathe, line, glow, bake } from './shapes.js';
+import { T, group, box, ball, mesh, cyl, ring, lathe, line, glow, bake, texture } from './shapes.js';
 import { plank, panel, mosaic, ceramicBand, oak, brass, ruby, lapis, lime, jade } from './ornament.js';
 import { districts, GAP_HALF } from './journey.js';
 import { arc, TILE } from './route.js';
@@ -155,15 +155,31 @@ function roofs(g, k) {
   ]);
   for (let j = -4; j <= 4; j++) panel(g, (j + k + 6) % 2, j, 4.3 + 0.03 * j * j, -6, 0.8, 1.12);
 }
-function garden(g, k) {
+function garden(g, k, far) {
   for (const s of [-1, 1]) {
     box(g, 0x356638, s * 7, -1.14, -6, 6.4, 2.4, 12);
+    // An openwork stone rail follows the edge of the garden above the water.
+    const edge = s*9.98;
+    box(g, lime, edge, .21, -6, .38, .35, 12);
+    box(g, lime, edge, .89, -6, .3, .13, 12);
+    box(g, 0xa85945, edge, .97, -6, .37, .07, 12);
+    for(let n=0; n<20; n++){
+      const z=-n*.6;
+      if(n%5===0){
+        box(g, lime, edge, .67, z, .44, 1.2, .44);
+        box(g, 0xb46652, edge, 1.28, z, .53, .14, .53);
+        cyl(g, brass, edge, 1.48, z, .015, .19, .29, 6);
+      }else{
+        box(g, lime, edge, .58, z, .16, .68, .16).rotation.x = .78;
+        box(g, lime, edge, .58, z, .16, .68, .16).rotation.x = -.78;
+      }
+    }
     // A blossoming Judas tree and a cypress on each side, staggered per
     // segment so the rows never line up like fence posts.
     const seed = k * 2 + (s > 0 ? 1 : 0);
     erguvan(g, s * (7.3 + 0.5 * (seed % 2)), -2.6 - 1.6 * (k % 2), seed, 0.95 + 0.1 * (seed % 3));
     selvi(g, s * 6.05, 0.06, -8.4 + 0.8 * (k % 2), 4.4 + 0.5 * (seed % 2), seed);
-    if ((k % 2 === 1) === s > 0) erguvan(g, s * 10.2, -9.5, seed + 5, 1.2);
+    if ((k % 2 === 1) === s > 0) erguvan(g, s * 8.92, -9.5, seed + 5, 1.2);
     for (let i = 0; i < 30; i++) {
       const x = s * (4.16 + (i % 2) * 0.31),
         z = -0.41 * i,
@@ -171,7 +187,25 @@ function garden(g, k) {
       cyl(g, 0x3a6725, x, h / 2, z, 0.025, 0.04, h, 5);
       const bud = group(g, x, h, z);
       bud.rotation.z = 0.26 * Math.sin(i * 7);
-      const tint = [0xffb122, 0xf2374c, 0xff89a1][i % 3];
+      const tint = [0xffb122, 0xf2374c, 0xff89a1, 0xf75a34, 0xffedc7, 0x9c305e][(i+3*seed+Math.floor(i/7)) % 6];
+      if (far) {
+        // Keep individual stalks and their original positions and tints. A
+        // closed corolla and two leaves cover the same pixels at this range.
+        cyl(bud, tint, 0, 0.05, 0, 0.108, 0.079, 0.292, 6);
+        for (const side of [-1, 1]) {
+          box(
+            g,
+            side > 0 ? 0x659429 : 0x447c32,
+            x + side * 0.094,
+            h * 0.6,
+            z,
+            0.086,
+            h * 0.69,
+            0.097,
+          ).rotation.z = -side * 0.46;
+        }
+        continue;
+      }
       for (let j = 0; j < 4; j++) {
         const petal = group(bud);
         petal.rotation.y = (j * Math.PI) / 2 + i;
@@ -220,12 +254,12 @@ function dock(g, k, bend) {
   for (let i = 0; i < 3; i++) plank(f, 8, -0.7, -0.1, -4 + i * 4, 0.39, 0.19, 3.97);
   bake(f);
 }
-export function architecture(g, id, k, bend) {
+export function architecture(g, id, k, bend, far = false) {
   if (id === 0 || id === 4) vault(g, id, k);
   if (id === 1) dock(g, k, bend);
   if (id === 2) palace(g, k);
   if (id === 3) roofs(g, k);
-  if (id === 5) garden(g, k);
+  if (id === 5) garden(g, k, far);
   if (id === 5)
     for (const s of [-1, 1]) {
       const x = 6.56 * s;
@@ -244,10 +278,84 @@ export function architecture(g, id, k, bend) {
       mural(g, 1, x - 0.12 * s, 0.64, -9, 2, 2.15, (-s * Math.PI) / 2);
     }
 }
+// Repeating inlay across a broken span. Each lane has a pair of gilt
+// chevrons. Both rims sit on the walkable side of the physical drop.
+const rimMap = texture(256,112,(c,w,h)=>{
+  const red = c.createLinearGradient(0,0,0,h);
+  red.addColorStop(0,'#741129');
+  red.addColorStop(.5,'#b8272b');
+  red.addColorStop(1,'#720e2a');
+  c.fillStyle=red;
+  c.fillRect(0,0,w,h);
+  c.fillStyle='#f2a033';
+  for(const y of [3,h-11]) {
+    c.fillRect(0,y,w,8);
+    c.fillStyle='#ffeba3';
+    c.fillRect(0,y+1,w,2);
+    c.fillStyle='#f2a033';
+  }
+  c.fillStyle='#ffdb75';
+  c.strokeStyle='#5a1d22';
+  c.lineWidth=4;
+  for(const x of [0,256]){
+    c.save(); c.translate(x,56); c.rotate(Math.PI/4);
+    c.fillRect(-18,-18,36,36); c.strokeRect(-18,-18,36,36);
+    c.rotate(Math.PI/4); c.fillRect(-13,-13,26,26);
+    c.fillStyle='#6c1c24'; c.fillRect(-6,-6,12,12); c.restore();
+  }
+  c.beginPath();
+  for(const [x,y] of [[45,93],[45,57],[128,15],[211,57],[211,93],[128,57]]) c.lineTo(x,y);
+  c.closePath();
+  c.stroke(); c.fill();
+  c.fillStyle='#fff4b9';
+  c.beginPath(); c.moveTo(45,57); c.lineTo(128,15); c.lineTo(211,57); c.lineTo(128,33); c.fill();
+});
+rimMap.wrapS = T.RepeatWrapping;
+rimMap.repeat.x = 6;
+const edgeInlay = new T.MeshStandardMaterial({
+  map:rimMap, emissiveMap:rimMap, emissive:0xffd987, emissiveIntensity:.71, roughness:.62,
+});
+
+function brokenSpan(g, id) {
+  const timber = id===3;
+  const pier = id===1 || id===4 || id>=7;
+  const deep = timber ? 0x291824 : 0x121426;
+  for(const side of [-1,1]){
+    const z=-6 + side*GAP_HALF;
+    const height=id===4 ? .364 : .052;
+    const edge=mesh(g,new T.PlaneGeometry(7.68,.58),edgeInlay,0,height,z+side*.29);
+    edge.rotation.x=-Math.PI/2;
+    if(id===4) box(g,lapis,0,.163,z+side*.29,7.68,.38,.58);
+    if(pier) {
+      box(g,0x513036,0,-.29,z+side*.24,7.7,.48,.42);
+      for(const x of [-3.2,-1.28,1.28,3.2]) box(g,0x382737,x,-.73,z+side*.07,.32,1.35,.23);
+    } else {
+      // Keep the painted sky out of inland openings even on steep climbs.
+      box(g,deep,0,-3,z+side*.18,7.96,5.95,.36);
+      box(g,deep,3.87*side,-3,-6,.16,5.95,3.1);
+      for(let course=0;course<6;course++){
+        const y=-.5-course*.47;
+        const tint=timber ? [0x62382b,0x402123,deep] : [0x67505a,0x3c3344,deep];
+        for(let i=0;i<8;i++){
+          const x=-3.36+i*.96;
+          const pull=.07*Math.sin(i*9+course*17);
+          box(g,tint[Math.min(2,course)],x,y,z+side*(pull+.095),.928,.451,.37);
+        }
+      }
+      if(timber)for(const x of [-3,-1,1,3]){
+        box(g,oak,x,-.4,z-side*.06,.27,.37,.84).rotation.x=.12*side;
+        box(g,0x734332,x,-.89,z-side*.06,.16,1.3,.18).rotation.z=.62*side;
+      }
+    }
+  }
+  if(!pier)box(g,0x0b0918,0,-5.9,-6,7.84,.16,3.2);
+}
+
 export function deck(root, id, gap, bend = 0) {
   const tile = districts[id].floor;
   const g = group(root);
   g.name = gap ? 'BrokenDeck' : 'Deck';
+  if(gap)brokenSpan(g,id);
   // Carry the same tile coordinates through the curve. Split lengthwise
   // before bending so even a long carpet follows the centre line.
   function cover(texture, x, y, start, width, length, offsetX) {

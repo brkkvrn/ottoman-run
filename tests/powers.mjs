@@ -76,8 +76,16 @@ try {
   assert.equal(await p.evaluate(() => window.loopCount()), runningLoops - 1, 'Wind loop during draft');
   assert.equal(await p.locator('#score').textContent(), score);
   await p.screenshot({ path: '.checks/gazap.jpg', quality: 93 });
+  // Isolate loop handling from the two projectile sequences, which reserve
+  // the next draft until the last impact. kudret.mjs tests that handoff.
+  async function pickImmediate() {
+    const index = await p.locator('#cards button').evaluateAll((cards) =>
+      cards.findIndex(c => !['arrows','cannon'].includes(c.dataset.id)));
+    assert(index >= 0);
+    await p.keyboard.press('Digit' + (index + 1));
+  }
   await p.keyboard.up('f');
-  await p.keyboard.press('Digit1');
+  await pickImmediate();
   await advance(400);
   assert.equal(
     await p.evaluate(() => window.loopCount()),
@@ -97,7 +105,7 @@ try {
     await advance(600);
     assert(await p.locator('#draft').isVisible());
     assert.equal(await p.evaluate(() => window.loopCount()), runningLoops - 1);
-    await p.keyboard.press('Digit2');
+    await pickImmediate();
     await advance(100);
     assert.equal(await p.evaluate(() => window.loopCount()), runningLoops);
   }

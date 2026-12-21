@@ -6,9 +6,13 @@
     "build": "node build.mjs",
     "model": "node model/export.mjs",
     "rig:enemies": "node model/rig-enemies.mjs",
+    "test:atlas": "node tests/atlas.mjs && node tests/screens.mjs",
+    "test:calendar": "node tests/calendar.mjs",
+    "test:controls": "node tests/controller.mjs && node tests/restore.mjs && node tests/slap-direction.mjs && node tests/slap-panels.mjs && node tests/fez.mjs && node tests/volley.mjs && node tests/kudret.mjs",
+    "test:soak": "node tests/endurance.mjs",
     "test:game": "node tests/playtest.mjs && node tests/mobile.mjs && node tests/slides.mjs && node tests/foes.mjs && node tests/voices.mjs && node tests/slap-audio.mjs",
     "test:expedition": "node --test tests/branches.mjs tests/boss.mjs tests/moves.mjs tests/career.mjs tests/expedition-logic.mjs && node tests/expedition.mjs && node tests/palace.mjs && node tests/sets.mjs && node tests/bazaar.mjs && node tests/hands.mjs",
-    "test": "node --test tests/runner.test.mjs tests/strand.mjs tests/treasury.mjs tests/collision.mjs && node tests/rig.mjs",
+    "test": "node --test tests/daily.mjs tests/insignia.mjs tests/route-safety.mjs tests/runner.test.mjs tests/strand.mjs tests/treasury.mjs tests/collision.mjs && node tests/rig.mjs",
     "smoke": "node tests/browser.mjs && node tests/course.mjs && node tests/powers.mjs && node tests/viewer.mjs && node tests/profiles.mjs && node tests/contact.mjs"
   },
   "dependencies": {

@@ -15,6 +15,12 @@ for (const mode of ['auto', 'high', 'eco']) {
     assert.equal(samples.at(-1), samples[0]);
   } else assert.equal(samples.length, 1);
 }
+control.resize(graphicsProfile('auto', true), 428, 926, 3);
+const original = samples.at(-1);
+control.sample(20);
+assert.equal(samples.at(-1), original);
+for (let i = 0; i < 35; i++) control.sample(0.2);
+assert(samples.at(-1) < original);
 const browser = await launchGraphics();
 try {
   const page = await browser.newPage({
@@ -75,6 +81,8 @@ try {
   await choose('auto');
   assert.equal(await width(), normal);
   await tap('op-done');
+  assert(await page.isHidden('#options'));
+  assert.notEqual(await page.evaluate(() => document.activeElement.id), 'optionsBtn');
   await page.keyboard.press('Enter');
   await advance(3400);
   await advance();

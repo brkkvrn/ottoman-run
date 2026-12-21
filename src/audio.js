@@ -35,7 +35,7 @@ const MENU_LINES = [
   ['menuHands', menuHands],
   ['menuCoins', menuCoins],
 ];
-import { effectSamples } from './effects.js';
+import { effectSamples, powerLevels } from './effects.js';
 import { districtCue, footstep, stroke, mehter, FLOORS, ROOMS, BEAT, FIRST_BEAT } from './soundscape.js';
 // Hicaz on D: the coin streak climbs this scale one note per coin.
 const HICAZ = [0, 1, 4, 5, 7, 8, 10, 12, 13, 16, 17, 19, 20, 22, 24].map((k) => 587.33 * 2 ** (k / 12));
@@ -261,7 +261,7 @@ export class AudioFX {
         this.out = this.ctx.createGain();
         this.out.connect(this.ctx.destination);
       }
-      for (const action of ['spin', 'strike', 'smash']) this.effect(action);
+      for (const action of ['spin', 'strike', 'smash', ...Object.keys(powerLevels)]) this.effect(action);
       this.prepareScape();
       this.decodeCalls();
       this.prepareLines();
@@ -398,6 +398,27 @@ export class AudioFX {
       this.nextBeat++;
     }
   }
+  accents = new Set();
+  accent(buffer, volume, rate = 1) {
+    if (!this.enabled || !this.levels.effects || this.ctx?.state !== 'running') return;
+    const node = this.one(buffer, volume * (this.quiet() ? 1 : .76), rate);
+    this.accents.add(node);
+    node.onended = () => this.accents.delete(node);
+  }
+  stopAccents() {
+    for (const node of this.accents) node.stop();
+    this.accents.clear();
+    this.marchBeat = -1;
+  }
+  march(time) {
+    if (!this.scape) return;
+    const beat = Math.floor(time / .238);
+    if (beat === this.marchBeat) return;
+    this.marchBeat = beat;
+    if (beat < 4) return;
+    const sound = ['düm', 'tek', 'tek', 'zil', 'düm', 'tek', 'düm', 'tek'][beat % 8];
+    this.accent(this.scape.strokes[sound], sound === 'zil' ? .22 : .37);
+  }
   effect(action) {
     if (!this.buffers.has(action)) {
       const ctx = this.ctx,
@@ -416,6 +437,7 @@ export class AudioFX {
   }
   // Let a spoken line finish, discard requests that are still decoding.
   leaveScene() {
+    this.stopAccents();
     this.pendingCard = null;
     for (const [key, voice] of this.voices) {
       if (voice.buffer && voice.begins <= this.ctx.currentTime) continue;
@@ -473,11 +495,26 @@ export class AudioFX {
   }
   menuDelay = 3;
   menuIndex = 0;
+  menuReply() {
+    if (!this.enabled || !this.levels.voice || !this.quiet()) return;
+    this.wake();
+    if (!this.ctx) return;
+    const options = [...MENU_LINES.map(([key]) => key), ...QUIPS].filter(
+      (key) => key !== this.lastMenuLine && this.calls.has(key),
+    );
+    if (!options.length) return;
+    this.lastMenuLine = options[Math.floor(Math.random() * options.length)];
+    this.menuDelay = 35 + Math.random() * 20;
+    this.shout(this.lastMenuLine, this.voiceRate, 0, true);
+  }
   menuIdle(dt) {
     if (!this.enabled || !this.levels.voice || this.ctx?.state !== 'running') return;
     this.menuDelay -= dt;
     if (this.menuDelay > 0 || !this.quiet() || this.ctx.currentTime < this.nextSpeech) return;
-    this.shout(MENU_LINES[this.menuIndex][0]);
+    if (MENU_LINES[this.menuIndex][0] === this.lastMenuLine)
+      this.menuIndex = (this.menuIndex + 1) % MENU_LINES.length;
+    this.lastMenuLine = MENU_LINES[this.menuIndex][0];
+    this.shout(this.lastMenuLine);
     this.menuIndex = (this.menuIndex + 1) % MENU_LINES.length;
     this.menuDelay = 35 + Math.random() * 20;
   }
@@ -506,7 +543,7 @@ export class AudioFX {
     this.pendingCard = null;
     this.shout(name);
   }
-  async shout(name, rate = this.voiceRate, offset = 0) {
+  async shout(name, rate = this.voiceRate, offset = 0, tapped = false) {
     if (!this.enabled || !this.levels.voice || !this.ctx) return;
     const charge = name === 'slapCharge';
     const card = name.startsWith('card_');
@@ -520,7 +557,7 @@ export class AudioFX {
     }
     const preview = name === 'sample';
     const now = this.ctx.currentTime;
-    if (!charge && !preview && !card && now < this.nextSpeech) return;
+    if (!charge && !preview && !card && !tapped && now < this.nextSpeech) return;
     const victory = name === 'kill';
     if (victory) name = this.nextKill;
     const source = this.ctx.createBufferSource();
@@ -601,6 +638,12 @@ export class AudioFX {
     if (action === 'spinEnd') return this.stopWind();
     if (!this.ctx || !this.enabled) return;
     const ctx = this.ctx;
+    if (Object.hasOwn(powerLevels, action)) {
+      if (!this.levels.effects) return;
+      const vary = ['stomp', 'shellHit', 'drawCoin', 'arrowFlight', 'arrowLand'].includes(action);
+      this.accent(this.effect(action), powerLevels[action], vary ? .95 + Math.random() * .1 : 1);
+      return;
+    }
     if (action === 'slapImpact') {
       if (!this.slapBuffer || !this.levels.effects) return;
       const hit = ctx.createBufferSource();
@@ -666,6 +709,9 @@ export class AudioFX {
     if (action === 'seal' && this.scape) {
       this.one(this.scape.strokes['düm'], 0.7);
       this.one(this.scape.strokes.zil, 0.3, 1, ctx.currentTime + 0.15);
+    }
+    if (action === 'insignia') {
+      [587, 740, 880, 1175].forEach((f,i)=>tone(f,f,.23+i*.05,.068,'sine',i*.062));
     }
     if (action === 'save') tone(1200, 165, 0.44, 0.13, 'triangle');
     if (action === 'turn') {

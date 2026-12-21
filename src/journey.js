@@ -90,14 +90,32 @@ export const districts = [
     fog: 0xffc7aa,
   },
 ];
-// No top speed: the run keeps accelerating for as long as the runner
-// survives. MAX_SPEED is only the reference where his sprint posture,
-// the dust and the camera widening reach their full extent.
+// Use the selected pace for geometry, hazard timing and physics. Uncapped
+// runs keep the original curve. MAX_SPEED is also the animation reference.
 export const MAX_SPEED = 80 / 3.6;
-export const speedAt = (d) => 8 + 0.012 * d + 0.008 * Math.max(0, d - 150);
+export const speedAt = (d, limited = false) =>
+  Math.min(limited ? MAX_SPEED : Infinity, 8 + 0.012 * d + 0.008 * Math.max(0, d - 150));
 export const GAP_HALF = 1.54;
 export const gapOnTile = (objects, start) => objects.some((o) => o.kind === 'gap' && o.at === start + 6);
+// Ordered by district. Art and collision use the same identity and action.
+export const landmarks = [
+  'loom',
+  'capstan',
+  'rosette',
+  'vane',
+  'sluice',
+  'garland',
+  'pavise',
+  'pulley',
+  'catch',
+  'beacon',
+];
 export const jumpables = [
+  'capstan',
+  'vane',
+  'sluice',
+  'pavise',
+  'catch',
   'crate',
   'cart',
   'barrel',
@@ -115,6 +133,11 @@ export const jumpables = [
   'hawser',
 ];
 export const overhead = [
+  'loom',
+  'rosette',
+  'garland',
+  'pulley',
+  'beacon',
   'awning',
   'rug',
   'cargo',
@@ -126,7 +149,8 @@ export const overhead = [
   'net',
   'barrier',
 ];
-export const pickup = (o) => o.kind === 'coin' || o.kind === 'seal' || o.kind === 'palm';
+export const pickup = (o) =>
+  o.kind === 'coin' || o.kind === 'seal' || o.kind === 'palm' || o.kind === 'insignia';
 export const breakable = (kind) => ['crate', 'coffer', 'freight', 'spices', 'cargo'].includes(kind);
 export function action(kind) {
   if (kind === 'raider' || kind === 'sentinel') return 'spin';
@@ -153,7 +177,7 @@ export function elevation(sim, d) {
 }
 // Settle before contact. Both the collision system and the model use this clock.
 export function approach(o, d) {
-  const time = (o.at - d) / speedAt(o.at);
+  const time = (o.at - d) / speedAt(o.at, o.limited);
   const t = Math.min(1, Math.max(0, (1.72 - time) / 1.04));
   return t * t * (3 - 2 * t);
 }
@@ -165,6 +189,21 @@ export function contactAt(o, time) {
   if (o.kind === 'cargo') return o.at + 1.15 * Math.sin(cargoAngle(o, time));
   if (o.kind === 'crate' || o.kind === 'coffer') return o.at - 0.14 * Math.sin(time * 3.1 + o.at * 0.71);
   return o.at;
+}
+// At contact all lateral mechanisms have settled in their final lane.
+// Forward swings still shift the true impact point along the road.
+export const guideSeconds = 1.32;
+export function nextHazard(s) {
+  let closest = null;
+  let range = s.speed * guideSeconds;
+  for (const o of s.objects) {
+    if (o.taken || o.launched !== undefined || (!o.wide && o.lane !== s.lane) || pickup(o)) continue;
+    const dz = contactAt(o, s.time) - s.distance;
+    if (dz <= 0.3 || dz >= range) continue;
+    closest = o;
+    range = dz;
+  }
+  return closest;
 }
 export function laneAt(o, d) {
   if (o.kind === 'trolley' || o.kind === 'vendor') return o.lane * (2 * approach(o, d) - 1);
@@ -241,7 +280,7 @@ export const SEAL_GAP = 10;
 export function buildLeg(sim, leg, start, end) {
   const zone = district(sim, start),
     style = districts[zone];
-  const speed = speedAt(end);
+  const speed = speedAt(end, sim.limited);
   const pick = (a) => a[Math.floor(sim.rnd() * a.length)];
   const add = (kind, lane, at, options = {}) => sim.objects.push({ kind, lane, at, ...options });
   let gardenExit = leg % 2 ? -1 : 1;
@@ -250,7 +289,15 @@ export function buildLeg(sim, leg, start, end) {
     let safe = pick([-1, 0, 1]),
       motion = 'dodge';
     const place = (kind, lane) => add(kind, lane, at);
-    if (pattern === 'fork') {
+    if (pattern === 'district') {
+      // The arch or machine sits on the coin trail. There is always
+      // another route around it, even without an attack available.
+      safe = 0;
+      const kind = landmarks[zone];
+      motion = action(kind);
+      place(kind, 0);
+      place(style.solid, side);
+    } else if (pattern === 'fork') {
       // Two genuine exits. The longer trail pays for jumping the flower bed.
       safe = gardenExit;
       add('hedge', 0, at, { fork: true });
@@ -322,7 +369,7 @@ export function buildLeg(sim, leg, start, end) {
         if (l !== safe) place(l === 0 ? style.solid : pick([style.low, style.solid, style.high]), l);
     }
     // Add a raider on the unused flank. Leave the marked route untouched.
-    if (leg >= 2 || zone !== 0) {
+    if (pattern !== 'district' && (leg >= 2 || zone !== 0)) {
       const occupied = sim.objects.filter((o) => o.at === at && !pickup(o));
       if (!occupied.some((o) => o.wide || action(o.kind) === 'spin')) {
         const free = [side, -side, 0].find((l) => l !== safe && !occupied.some((o) => o.lane === l));
@@ -414,7 +461,9 @@ export function buildLeg(sim, leg, start, end) {
         !intro && i === sequence.length && leg % 2
           ? 'ambush'
           : (sequence[i] ?? group[(i - sequence.length) % group.length]);
-      row(at, type);
+      // Keep gaps on their original tile and preserve the deal order.
+      const exhibit = leg >= 4 && leg % 4 === 0 && i === (sequence[0] === 'gap' ? 1 : 0);
+      row(at, exhibit ? 'district' : type);
       at += stride;
       i++;
     }
@@ -424,7 +473,7 @@ export function buildLeg(sim, leg, start, end) {
   // hand out a fresh shield every few seconds and let the runner smash
   // through everything. Leave recovery time after a forced action.
   const sealLane = leg === 0 ? 0 : (leg % 3) - 1;
-  if (end - sim.lastSeal >= speedAt(end) * (SEAL_GAP - 0.8 * sim.powers.buff.seal)) {
+  if (end - sim.lastSeal >= speedAt(end, sim.limited) * (SEAL_GAP - 0.8 * sim.powers.buff.seal)) {
     sim.lastSeal = end;
     sim.trail(sealLane, end - 2, 3, 2);
     add('seal', sealLane, end + 5, { height: 1.29 });

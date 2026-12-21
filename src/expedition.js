@@ -1,10 +1,12 @@
 // Gameplay modules own their own timing. Only one may replace a given straight.
 import { resetBranches, buildBranch, stepBranches } from './branches.js';
 import { resetMoves, buildMove, moveInput, stepMoves } from './moves.js';
+import { layInsignia } from './insignia.js';
 import { FINISH } from './journey.js';
 
 export const expedition = {
   finishAt: FINISH,
+  decorate: layInsignia,
   reset(sim) {
     sim.regularLeg = 0;
     resetBranches(sim);

@@ -44,7 +44,9 @@ function from(base, p) {
   return { x: base.x + c * p.x - s * p.z, z: base.z + s * p.x + c * p.z, yaw: base.yaw + p.yaw };
 }
 export class Route {
-  constructor(random, zone = 0) {
+  constructor(random, zone = 0, limited = false, finishAt = Infinity) {
+    this.finishAt = finishAt;
+    this.limited = limited;
     this.random = random;
     this.zone = zone;
     this.turns = [];
@@ -54,7 +56,7 @@ export class Route {
   reserveStraights(d, count) {
     let start = d;
     for (let i = 0; i < count; i++) {
-      const earliest = Math.ceil((start + 4.6 * speedAt(start)) / TILE) * TILE;
+      const earliest = Math.ceil((start + 4.6 * speedAt(start, this.limited)) / TILE) * TILE;
       const next = this.turns.findIndex((t) => t.at + TILE > start);
       if (next < 0) break; // Later, non-intro straights already scale with speed.
       if (this.turns[next].at < earliest) {
@@ -64,9 +66,12 @@ export class Route {
       start = this.turns[next].at + TILE;
     }
   }
-  extend(d, earliest = 0) {
+  extend(d, earliest = 0, ahead = 0) {
     while (this.turns.length > 1 && this.turns[1].at < d - 48) this.turns.shift();
-    while (!this.turns.length || this.turns.at(-1).at < d + Math.max(174, 2.1 * speedAt(d) + TILE)) {
+    while (
+      !this.turns.length ||
+      this.turns.at(-1).at < d + Math.max(ahead, 174, 2.1 * speedAt(d, this.limited) + TILE)
+    ) {
       const prev = this.turns.at(-1),
         id = prev ? prev.id + 1 : 0;
       let at = 72;
@@ -74,13 +79,16 @@ export class Route {
         const start = prev.at + TILE;
         // Reserve time for the exit, three obstacles and a clear approach.
         // Round the straight up in whole tiles so a broken floor always fits.
-        const minimum = id < 4 ? 4 : Math.ceil((4.5 * speedAt(start) + TILE) / TILE);
+        const minimum = id < 4 ? 4 : Math.ceil((4.5 * speedAt(start, this.limited) + TILE) / TILE);
         const tiles = Math.max(id < 4 ? 4 : id < 8 ? 5 : 7, minimum);
         // Long quays, paired courtyard bends, short rooftop runs and garden doglegs.
         const extra = [0, 2, id % 2 ? 1 : 0, -1, 1, id % 2 ? -1 : 1, 0, 2, 2, 1][this.zone];
         at = start + TILE * (Math.max(minimum, tiles + extra) + Math.floor(this.random() * 3));
       }
       at = Math.max(at, earliest);
+      // Keep the last 36 m straight so the gate is visible before crossing.
+      if (at >= this.finishAt - 48 && at < this.finishAt + 24)
+        at = Math.ceil((this.finishAt + 24) / TILE) * TILE;
       const dir =
         this.zone === 5 || this.zone === 2
           ? id % 2

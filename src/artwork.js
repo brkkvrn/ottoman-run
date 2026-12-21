@@ -83,12 +83,15 @@ export function mural(parent, id, x, y, z, w, h, yaw = 0) {
 }
 // Keep the landmark in frame when cropping a panorama for a narrow screen.
 const focus = [0.49, 0.27, 0.45, 0.33, 0.5, 0.51, 0.4, 0.5, 0.37, 0.43];
+export function districtPainting(id) {
+  return { image: views[id].image, focus: focus[id] };
+}
 const menuTop = [0.76, 0.64, 0.85, 1, 0.88, 0.76, 0.93, 0.89, 1, 0.96];
 // In landscape the ship and tower would otherwise sit behind the title.
-const menuWidth = [0.94, 0.62, 0.94, 0.71, 0.94, 0.94];
+const menuWidth = [0.94, 0.62, 0.94, 0.71, 0.94, 0.94, 0.94, 0.94, 0.604, 0.64];
 // Each horizon keeps its shoreline within the frame, with room for water
 // below. Clamp the whole crop, not just its centre, even on a tall phone.
-const horizonFor = [0, 1, 3, 1, 2, 3, 0, 3, 0, 1];
+const horizonFor = [0, 1, 3, 1, 2, 3, 0, 3, 0, 2];
 const shoreHeight = [0.48, 0.48, 0.54, 0.54];
 const landmarkX = [0.49, 0.53, 0.3, 0.39];
 function skyline(zone, aspect, yaw, home) {
@@ -97,7 +100,10 @@ function skyline(zone, aspect, yaw, home) {
   const ratio = map.image.width / map.image.height;
   const width = Math.min(home ? (menuWidth[zone] ?? 0.94) : 0.88, aspect / ratio);
   const height = Math.min(1, (width * ratio) / aspect);
-  const center = home ? focus[zone] : landmarkX[index] + 0.12 * Math.sin(yaw);
+  // In landscape, put the two towers in the breathing room between
+  // the title and the runner. Keep the card's original aim on phones.
+  const portraitFocus = aspect > 1.6 && zone === 8 ? .307 : aspect > 1.6 && zone === 9 ? .375 : focus[zone];
+  const center = home ? portraitFocus : landmarkX[index] + 0.12 * Math.sin(yaw);
   const upper = home ? menuTop[zone] : shoreHeight[index] + 0.43 * height;
   map.repeat.set(width, height);
   map.offset.set(
@@ -109,6 +115,7 @@ function skyline(zone, aspect, yaw, home) {
 
 // The vaulted halls and market stalls would hide the entire horizon in the
 // menu. Place the painting behind the hero and feather it into the 3D floor.
+export const usesBackdrop = (zone, home) => home > .5 && (zone < 6 || zone >= 8);
 export function createScenery(scene) {
   const plane = new T.PlaneGeometry(1, 1, 1, 6);
   const colors = [];
@@ -124,7 +131,7 @@ export function createScenery(scene) {
   const panel = mesh(scene, plane, material, 0, 0, -2.5);
   panel.renderOrder = -1;
   return (zone, camera, yaw, home) => {
-    panel.visible = home > 0.5 && zone < 6;
+    panel.visible = usesBackdrop(zone, home);
     if (!panel.visible) return skyline(zone, camera.aspect, yaw, home);
     const distance = camera.position.z - panel.position.z;
     const halfFov = T.MathUtils.degToRad(camera.fov / 2);

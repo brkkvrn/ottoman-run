@@ -218,6 +218,18 @@ export function glow(p, c, x, y, z, size, opacity = 0.7) {
     y,
     z,
   );
+  // Fog should extinguish an additive light. Ordinary fog colours it
+  // with the sky and stacks a white halo over every distant lantern.
+  m.material.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <fog_fragment>', `
+      #ifdef USE_FOG
+        #ifdef FOG_EXP2
+          gl_FragColor.a *= exp(-fogDensity * fogDensity * vFogDepth * vFogDepth);
+        #else
+          gl_FragColor.a *= 1. - smoothstep(fogNear,fogFar,vFogDepth);
+        #endif
+      #endif`);
+  };
   m.scale.setScalar(size);
   return m;
 }

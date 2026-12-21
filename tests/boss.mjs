@@ -3,7 +3,7 @@ import test from 'node:test';
 import { Runner, STEP } from '../src/runner.js';
 import { districts, unlockMetres, FINISH } from '../src/journey.js';
 import { expedition } from '../src/expedition.js';
-import { SLAP } from '../src/powers.js';
+import { SLAP, slapDistance } from '../src/powers.js';
 
 test('All districts finish once at 2000m, each unlock is later, with no boss leg', () => {
   assert.equal(FINISH, 2000);
@@ -27,6 +27,7 @@ test('All districts finish once at 2000m, each unlock is later, with no boss leg
 });
 test('slap requires purchase, four pickups, paused windup, no card on impact and no reactivation on pause', () => {
   const s = new Runner();
+  s.next = Infinity; // Only the two targets in this fixture.
   s.objects = [
     { kind: 'raider', lane: -1, at: 12 },
     { kind: 'cart', lane: 1, at: 17 },
@@ -65,4 +66,52 @@ test('slap requires purchase, four pickups, paused windup, no card on impact and
   s.powers.rage = 0;
   s.input('slap');
   assert.equal(s.powers.charge, null);
+});
+
+test('slap crosses unbuilt bends and stops at 200 m on the seeded route', () => {
+  const s = new Runner(undefined, expedition);
+  s.reset(2);
+  const next = s.next;
+  assert(next < 200);
+  s.powers.hasSlap = true;
+  s.powers.palms = SLAP.needed;
+  s.input('slap');
+  s.step(SLAP.windup);
+  const [hit] = s.powers.effects;
+  assert.equal(hit.range, 200);
+  assert(s.next >= 200 && s.route.turns.at(-1).at >= 200);
+  assert(hit.targets.some((o) => o.at > next && o.at <= 200));
+  for (const o of hit.targets) {
+    assert(o.at <= 200 && (o.taken || o.launched !== undefined));
+    assert(Math.abs(slapDistance(o.slapAt - hit.time, hit.speed) - o.at) < 0.02);
+  }
+  assert.equal(slapDistance(1, hit.speed), 200);
+});
+
+test('slow motion follows the first visible throw and returns to the prior pace', () => {
+  const s = new Runner();
+  s.next = Infinity;
+  s.objects = [
+    { kind: 'raider', lane: 1, at: 158 },
+    { kind: 'sentinel', lane: -1, at: 14 },
+    { kind: 'raider', lane: 0, at: 7, onScreen: false },
+  ];
+  const p = s.powers;
+  p.hasSlap = true;
+  p.palms = SLAP.needed;
+  s.input('slap');
+  s.step(SLAP.windup);
+  const t = s.objects[1].launched;
+  assert.equal(p.effects[0].launch, t);
+  assert.equal(p.playbackRate(t - 0.1), 1);
+  const minimum = p.playbackRate(t + 0.1);
+  assert(minimum > 0.6 && minimum < 0.75);
+  assert(p.playbackRate(t) > minimum && p.playbackRate(t) < 1);
+  assert(p.playbackRate(t + 0.26) > minimum && p.playbackRate(t + 0.26) < 1);
+  assert.equal(p.playbackRate(t + 0.36), 1);
+  p.timers.march = 3;
+  assert.equal(p.playbackRate(t + 0.36), 0.7);
+  s.step(0.8);
+  assert.equal(p.effects.length, 0);
+  assert.equal(p.playbackRate(s.time), 0.7);
 });

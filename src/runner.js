@@ -1,4 +1,5 @@
 // Distances in metres, times in seconds. No DOM or renderer dependencies.
+import { collectInsignia } from './insignia.js';
 import { Route, TILE } from './route.js';
 import { Powers, SLAP } from './powers.js';
 import { buildLeg, action, breakable, pickup, laneAt, speedAt, GAP_HALF, contactAt } from './journey.js';
@@ -18,8 +19,11 @@ export class Runner {
     this.expedition = expedition;
     this.reset();
   }
-  reset(seed = Date.now(), startDistrict = this.startDistrict ?? 0) {
+  reset(seed = Date.now(), startDistrict = this.startDistrict ?? 0, limited = this.limited ?? false) {
+    this.limited = limited;
     this.startDistrict = startDistrict;
+    this.badges = this.nextBadge = 0;
+    this.lastBadge = null;
     this.seals = 0;
     this.lastSeal = -Infinity;
     this.shield = false;
@@ -27,13 +31,15 @@ export class Runner {
     this.spin = 0;
     this.spinAge = 0;
     this.spinHeld = false;
+    this.spinQueued = false;
     this.recover = 0;
     this.defeated = 0;
     this.powers = new Powers(randomStream(seed ^ 0xd4ca));
     this.smashed = 0;
     this.falling = false;
     this.rnd = randomStream(seed);
-    this.route = new Route(randomStream(seed ^ 0x53f1), startDistrict);
+    this.finishAt = this.expedition?.finishAt ?? Infinity;
+    this.route = new Route(randomStream(seed ^ 0x53f1), startDistrict, limited, this.finishAt);
     this.turnsMade = 0;
     this.distance = 0;
     this.coins = 0;
@@ -46,7 +52,6 @@ export class Runner {
     this.slide = 0;
     this.dead = false;
     this.completed = false;
-    this.finishAt = this.expedition?.finishAt ?? Infinity;
     this.objects = [];
     this.next = 0;
     this.row = 0;
@@ -132,16 +137,24 @@ export class Runner {
       this.vx = 0;
     }
   }
-  populate() {
+  populate(ahead = 0) {
+    // A long-range strike needs the whole stretch, including unseen bends.
+    if (ahead) this.route.extend(this.distance, 0, ahead);
+    const horizon = this.distance + Math.max(ahead, 86, this.speed * 2 + TILE);
     // Schedule each straight once. The next two bends are known before it enters view.
-    while (this.next < Math.min(this.finishAt, this.distance + Math.max(86, this.speed * 2 + TILE))) {
+    while (this.next < Math.min(this.finishAt, horizon)) {
       const end = this.route.turns.find((t) => t.at > this.next);
       if (!end) break;
+      const first = this.objects.length;
       if (!this.expedition?.build(this, end.id, this.next, end.at))
         buildLeg(this, end.id, this.next, end.at);
+      this.expedition?.decorate?.(this, end.id, end.at);
+      if (this.limited) {
+        for (let i = first; i < this.objects.length; i++) this.objects[i].limited = true;
+      }
       this.next = end.at + TILE;
-      if (this.next >= this.finishAt - 12) {
-        this.objects = this.objects.filter((o) => o.at < this.finishAt - 12);
+      if (this.next >= this.finishAt - 30) {
+        this.objects = this.objects.filter((o) => o.at < this.finishAt - 30);
         this.next = this.finishAt;
       }
     }
@@ -161,7 +174,7 @@ export class Runner {
   }
   input(cmd) {
     if (this.dead || this.completed) return;
-    if (this.powers.charge) return;
+    if (this.powers.charge || this.powers.firing) return;
     if (cmd === 'slap') return this.powers.windUp(this);
     if (this.expedition?.input(this, cmd)) return;
     if (cmd === 'left' || cmd === 'right') {
@@ -183,12 +196,17 @@ export class Runner {
       if (this.spin > 0) this.emit('spinEnd');
       this.spin = 0;
       this.recover = 0;
+      this.spinQueued = false;
       this.jumpBuffer = 0;
       this.slide = SLIDE;
       if (this.y > 0) this.vy = -15;
       this.emit('slide');
     }
+    // Keep taps in the last 120 ms of recovery, just like landing jumps.
+    // The attack still waits for recovery and never interrupts an active turn.
+    if (cmd === 'spin' && !this.spin && this.recover > 0 && this.recover <= 0.12) this.spinQueued = true;
     if (cmd === 'spin' && this.recover <= 0 && !this.spin) {
+      this.spinQueued = false;
       this.slide = 0;
       this.spinLength = SPIN + (this.powers.buff.duration * SPIN) / 2;
       this.spin = this.spinLength;
@@ -198,21 +216,27 @@ export class Runner {
       this.emit('spin');
     }
   }
+  creditStrike(o) {
+    this.defeated++;
+    this.powers.kill(this);
+    this.emit('strike', o);
+  }
   destroy(o, powered = false) {
     if (o.taken || o.launched !== undefined) return;
     o.powered = powered;
     if (action(o.kind) === 'spin') {
-      o.launched = o.slapAt ?? this.time;
+      o.launched = o.arrowAt ?? o.slapAt ?? o.cannonAt ?? this.time;
       o.dir = o.lane || 1;
-      this.defeated++;
-      this.powers.kill(this);
-      this.emit('strike', o);
+      if (o.arrowAt === undefined && o.cannonAt === undefined) this.creditStrike(o);
     } else {
       o.taken = true;
-      this.smashed++;
-      if (this.powers.timers.march) this.powers.bonus += 50;
-      this.emit('smash', o);
+      if (o.cannonAt === undefined) this.creditSmash(o);
     }
+  }
+  creditSmash(o) {
+    this.smashed++;
+    if (this.powers.timers.march) this.powers.bonus += 50;
+    this.emit('smash', o);
   }
   tryJump() {
     if (this.y <= 0 && this.jumpBuffer > 0) {
@@ -226,6 +250,7 @@ export class Runner {
   // checks never skip over an obstacle or a coin at very high speed.
   step(dt) {
     if (this.powers.charge) return this.powers.advanceCharge(this, dt);
+    if (this.powers.firing) return this.powers.advanceGun(this, dt);
     const n = Math.max(1, Math.ceil((this.speed * dt) / 0.4));
     for (let i = 0; i < n && !this.dead; i++) this.tick(dt / n);
   }
@@ -239,8 +264,9 @@ export class Runner {
       if (!this.spin) this.emit('spinEnd');
     }
     this.recover = Math.max(0, this.recover - dt);
-    if (this.spinHeld && !this.spin && !this.slide && !this.recover) this.input('spin');
-    this.speed = speedAt(this.distance);
+    if ((this.spinHeld || this.spinQueued) && !this.spin && !this.slide && !this.recover)
+      this.input('spin');
+    this.speed = speedAt(this.distance, this.limited);
     if (this.speed * 3.6 >= this.nextCallKmh) {
       this.emit('speed', this.nextCallKmh);
       this.nextCallKmh += 10;
@@ -317,7 +343,8 @@ export class Runner {
           o.height <= this.y + (this.slide > 0 ? 1.12 : 2.35)
         ) {
           o.taken = true;
-          if (o.kind === 'palm') {
+          if (o.kind === 'insignia') collectInsignia(this, o);
+          else if (o.kind === 'palm') {
             if (powers.hasSlap && powers.palms < SLAP.needed) {
               powers.palms++;
               this.emit('palm', o);
@@ -353,7 +380,10 @@ export class Runner {
         }
         if (this.shield || powers.lives > 0) {
           if (this.shield) this.shield = false;
-          else powers.lives--;
+          else {
+            powers.lives--;
+            powers.armorHit = this.time;
+          }
           this.grace = 0.65;
           if (o.kind === 'gap') {
             this.vy = 6;

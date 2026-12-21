@@ -24,7 +24,9 @@ export function resolutionControl(renderer) {
     apply();
   }
   function sample(dt) {
-    if (!profile.adaptive || dt <= 0 || dt > 0.15) return;
+    if (!profile.adaptive || !Number.isFinite(dt) || dt <= 0) return;
+    // Include persistent severe stalls, but don't let one interruption drive a resize.
+    dt = Math.min(0.1, dt);
     frames++;
     seconds += dt;
     if (seconds < 1.5) return;
